@@ -1,0 +1,186 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { prisma } from '@/infrastructure/prisma/client'
+import { allowedProjectTransitions } from '@/modules/product-definition/domain/project-state'
+import { PrismaProjectRepository } from '@/modules/product-definition/infrastructure/prisma-project-repository'
+import { PrismaProductDefinitionRepository } from '@/modules/product-definition/infrastructure/prisma-product-definition-repository'
+import { PrismaBomRepository } from '@/modules/supply-chain/infrastructure/prisma-bom-repository'
+import { PrismaQuoteRepository } from '@/modules/supply-chain/infrastructure/prisma-quote-repository'
+import { PrismaCatalogRepository } from '@/modules/supply-chain/infrastructure/prisma-catalog-repository'
+import { PrismaSampleRepository } from '@/modules/sourcing-sampling/infrastructure/prisma-sample-repository'
+import { PrismaIPRepository } from '@/modules/intellectual-property/infrastructure/prisma-ip-repository'
+import { ProductionGateService } from '@/modules/intellectual-property/application/production-gate-service'
+import { tryGetPageAuthContext } from '../../api/_shared/auth'
+import { SignInNotice } from '../../_shared/sign-in-notice'
+import { AppShell } from '../../_shell/app-shell'
+import { ProjectStatusEditor } from './project-status-editor'
+import { GatePanel, type GateItem } from './gate-panel'
+import { DefinitionPanel } from './definition-panel'
+import { BomPanel } from './bom-panel'
+import { QuotePanel } from './quote-panel'
+import { SamplePanel } from './sample-panel'
+import { IPPanel } from './ip-panel'
+import { projectStatusLabels } from '../project-status-labels'
+
+export const dynamic = 'force-dynamic'
+
+export default async function ProjectDetailPage({ params }: { params: Promise<{ projectId: string }> }) {
+  const context = await tryGetPageAuthContext()
+  if (!context) return <SignInNotice />
+
+  const { projectId } = await params
+  const project = await new PrismaProjectRepository(prisma).getDetail(context.tenantId, projectId)
+  if (!project) notFound()
+
+  const allowedTransitions = allowedProjectTransitions(project.status).map((status) => ({
+    value: status,
+    label: projectStatusLabels[status] ?? status,
+  }))
+
+  const definitions = await new PrismaProductDefinitionRepository(prisma).listByProject(
+    context.tenantId,
+    project.id,
+  )
+
+  const bomRepo = new PrismaBomRepository(prisma)
+  const bomSummaries = await bomRepo.listByProject(context.tenantId, project.id)
+  const boms = (
+    await Promise.all(bomSummaries.map((summary) => bomRepo.getDetail(context.tenantId, summary.id)))
+  ).filter((bom): bom is NonNullable<typeof bom> => bom !== null)
+
+  const ipRepo = new PrismaIPRepository(prisma)
+  const [comparison, suppliers, samples, ipRisks, ipClearances] = await Promise.all([
+    new PrismaQuoteRepository(prisma).compareByProject(context.tenantId, project.id),
+    new PrismaCatalogRepository(prisma).listSuppliers(context.tenantId, 100),
+    new PrismaSampleRepository(prisma).listByProject(context.tenantId, project.id),
+    ipRepo.listRisks(context.tenantId, project.id),
+    ipRepo.listClearances(context.tenantId, project.id),
+  ])
+
+  const frozenDefinitions = definitions
+    .filter((definition) => definition.status === 'FROZEN')
+    .map((definition) => ({ id: definition.id, version: definition.version }))
+  const frozenBoms = boms
+    .filter((bom) => bom.status === 'FROZEN')
+    .map((bom) => ({ id: bom.id, version: bom.version }))
+
+  const gate = await new ProductionGateService(prisma).evaluate(context.tenantId, project.id)
+  const s = gate?.signals
+  const gateItems: GateItem[] = s
+    ? [
+        { label: '已批准的概念版本', ok: !!s.approvedConceptVersionId },
+        { label: '已冻结的产品定义', ok: !!s.frozenDefinitionVersionId },
+        { label: '已冻结的 BOM', ok: !!s.frozenBomVersionId },
+        { label: '已批准的最终样品', ok: !!s.approvedFinalSampleId },
+        { label: '必要测试通过', ok: s.requiredTestsPassed, toggle: 'testsPassed' },
+        { label: '权属与贡献完整', ok: s.ownershipComplete, toggle: 'ownershipComplete' },
+        { label: '知识产权放行', ok: !!s.ipClearanceId },
+        {
+          label: '无未关闭的 ORANGE / RED 风险',
+          ok: !s.openRiskLevels.some((l) => l === 'ORANGE' || l === 'RED'),
+          detail: s.openRiskLevels.filter((l) => l === 'ORANGE' || l === 'RED').join(' ') || undefined,
+        },
+      ]
+    : []
+
+  return (
+    <AppShell active="projects">
+      <div className="px-4 py-6 md:px-7 md:py-8">
+        <Link href="/projects" className="mb-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand">← 返回项目列表</Link>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="font-mono text-[11.5px] uppercase tracking-[0.16em] text-brand">Project · 开发资料</p>
+          <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-brand">
+            {projectStatusLabels[project.status] ?? project.status}
+          </span>
+          <span className="rounded-full bg-sand-chip px-3 py-1 text-xs text-ink-dim">{project.confidentiality}</span>
+        </div>
+        <h1 className="mt-2 text-[clamp(22px,3vw,30px)] font-semibold tracking-tight">{project.name}</h1>
+        <p className="mt-1 font-mono text-[13px] text-ink-faint">{project.code}</p>
+        {project.conceptId ? (
+          <p className="mt-1 font-mono text-[12px] text-ink-faint">
+            来源概念 <Link href={`/concepts/${project.conceptId}`} className="text-brand">{project.conceptTitle ?? project.conceptId}</Link>
+          </p>
+        ) : null}
+
+        {/* 区块跳转导航 + 门禁进度 */}
+        <nav className="sticky top-[53px] z-[5] -mx-4 mt-5 flex flex-wrap items-center gap-1.5 border-b border-line bg-sand/85 px-4 py-2.5 backdrop-blur md:-mx-7 md:px-7">
+          {gate ? (
+            <span
+              className={
+                'mr-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ' +
+                (gate.allowed ? 'bg-brand-soft text-brand' : 'bg-amber-100 text-amber-700')
+              }
+            >
+              门禁 {gateItems.filter((i) => i.ok).length}/{gateItems.length}
+            </span>
+          ) : null}
+          {[
+            gate ? { id: 'gate', label: '门禁' } : null,
+            { id: 'definition', label: '产品定义' },
+            { id: 'bom', label: 'BOM' },
+            { id: 'quote', label: '报价' },
+            { id: 'sample', label: '样品' },
+            { id: 'ip', label: 'IP' },
+          ]
+            .filter((x): x is { id: string; label: string } => x !== null)
+            .map((x) => (
+              <a
+                key={x.id}
+                href={`#${x.id}`}
+                className="rounded-full px-2.5 py-1 text-[12px] text-ink-dim transition hover:bg-sand-s2 hover:text-brand"
+              >
+                {x.label}
+              </a>
+            ))}
+        </nav>
+
+        <section className="mt-6 scroll-mt-28">
+          <ProjectStatusEditor
+            projectId={project.id}
+            currentStatus={projectStatusLabels[project.status] ?? project.status}
+            allowedTransitions={allowedTransitions}
+            gateAllowed={gate ? gate.allowed : undefined}
+            gateBlocking={gateItems.filter((i) => !i.ok).length}
+          />
+        </section>
+
+        {gate ? (
+          <section id="gate" className="mt-6 scroll-mt-28"><GatePanel projectId={project.id} items={gateItems} allowed={gate.allowed} /></section>
+        ) : null}
+
+        <section id="definition" className="mt-6 scroll-mt-28"><DefinitionPanel projectId={project.id} definitions={definitions} /></section>
+        <section id="bom" className="mt-6 scroll-mt-28"><BomPanel projectId={project.id} boms={boms} /></section>
+        <section id="quote" className="mt-6 scroll-mt-28">
+          <QuotePanel
+            projectId={project.id}
+            targetCost={comparison.targetCost}
+            rows={comparison.rows}
+            suppliers={suppliers.map((s) => ({ id: s.id, code: s.code, name: s.name }))}
+          />
+        </section>
+        <section id="sample" className="mt-6 scroll-mt-28">
+          <SamplePanel
+            projectId={project.id}
+            samples={samples}
+            frozenDefinitions={frozenDefinitions}
+            frozenBoms={frozenBoms}
+            suppliers={suppliers.map((s) => ({ id: s.id, code: s.code, name: s.name }))}
+          />
+        </section>
+        <section id="ip" className="mt-6 scroll-mt-28">
+          <IPPanel
+            projectId={project.id}
+            risks={ipRisks}
+            clearances={ipClearances.map((c) => ({
+              id: c.id,
+              jurisdictions: c.jurisdictions,
+              conclusion: c.conclusion,
+              reviewedAt: c.reviewedAt.toISOString(),
+            }))}
+          />
+        </section>
+      </div>
+    </AppShell>
+  )
+}

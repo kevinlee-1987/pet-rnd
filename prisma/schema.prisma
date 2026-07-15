@@ -1,0 +1,703 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  PRODUCT_MANAGER
+  DESIGNER
+  SOURCING
+  IP_REVIEWER
+  VIEWER
+}
+
+enum Confidentiality {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  STRICTLY_CONFIDENTIAL
+}
+
+enum RightsStatus {
+  REFERENCE_ONLY
+  LICENSED
+  USER_OWNED
+  GENERATED
+  UNKNOWN
+  BLOCKED
+}
+
+enum ProjectStatus {
+  PLANNING
+  DESIGNING
+  SOURCING
+  SAMPLING
+  TESTING
+  READY_FOR_PRODUCTION
+  PRODUCTION_READY
+  ON_HOLD
+  CANCELLED
+  CLOSED
+}
+
+enum RiskLevel {
+  GREEN
+  YELLOW
+  ORANGE
+  RED
+}
+
+enum RiskStatus {
+  OPEN
+  MITIGATING
+  LEGAL_REVIEW
+  ACCEPTED
+  CLEARED
+  BLOCKED
+}
+
+enum VersionStatus {
+  DRAFT
+  FROZEN
+  SUPERSEDED
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+  CANCELLED
+}
+
+enum Visual3DStatus {
+  QUEUED
+  GENERATING
+  READY
+  FAILED
+}
+
+model Tenant {
+  id          String       @id @default(cuid())
+  name        String
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+  brands      Brand[]
+  projects    DevelopmentProject[]
+  materials   Material[]
+  components  Component[]
+  processes   ManufacturingProcess[]
+  suppliers   Supplier[]
+  jobs        Job[]
+  auditLogs   AuditLog[]
+  aiProviders AiProviderConfig[]
+  aiBindings  AiCapabilityBinding[]
+  crawlTasks  CrawlTask[]
+}
+
+// 批量抓取任务:用户粘贴域名 → 拆成任务 → 浏览器扩展轮询领取、逐站抓取入库、回写状态。
+enum CrawlStatus {
+  pending
+  running
+  done
+  failed
+}
+
+model CrawlTask {
+  id           String      @id @default(cuid())
+  tenantId     String
+  domain       String
+  status       CrawlStatus @default(pending)
+  productCount Int         @default(0)
+  message      String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, domain])
+  @@index([tenantId, status])
+}
+
+model User {
+  id          String       @id @default(cuid())
+  email       String       @unique
+  name        String?
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+}
+
+model Membership {
+  id       String @id @default(cuid())
+  tenantId String
+  userId   String
+  role     Role
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, userId])
+  @@index([tenantId, role])
+}
+
+model Brand {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  domain    String
+  enabled   Boolean  @default(true)
+  policy    Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  products  SourceProduct[]
+  @@unique([tenantId, domain])
+  @@index([tenantId, name])
+}
+
+model SourceProduct {
+  id           String   @id @default(cuid())
+  tenantId     String
+  brandId      String
+  externalId   String
+  canonicalUrl String
+  firstSeenAt  DateTime @default(now())
+  lastSeenAt   DateTime @default(now())
+  brand        Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  snapshots    SourceProductSnapshot[]
+  inspirations InspirationItem[]
+  analysis     ProductAnalysis?
+  @@unique([tenantId, brandId, externalId])
+  @@index([tenantId, lastSeenAt])
+}
+
+enum AnalysisStatus {
+  PENDING
+  ANALYZING
+  READY
+  FAILED
+}
+
+// AI 视觉解析结果（新方向核心）：把来源产品图解析成可筛选的 9 维属性。
+// 可筛选维度提为列（品类/风格/价格档/人群/材质），其余为文本/数组。
+model ProductAnalysis {
+  id              String         @id @default(cuid())
+  tenantId        String
+  sourceProductId String         @unique
+  status          AnalysisStatus @default(READY)
+  category        String?
+  style           String?
+  priceTier       String?
+  audience        String?
+  material        String?
+  structure       String?        @db.Text
+  functionDesign  String?        @db.Text
+  sellingPoint    String?        @db.Text
+  colorPalette    String[]
+  tags            String[]
+  model           String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  sourceProduct   SourceProduct  @relation(fields: [sourceProductId], references: [id], onDelete: Cascade)
+  @@index([tenantId, category])
+  @@index([tenantId, style])
+  @@index([tenantId, priceTier])
+  @@index([tenantId, audience])
+}
+
+model SourceProductSnapshot {
+  id              String   @id @default(cuid())
+  tenantId        String
+  sourceProductId String
+  title           String
+  description     String?  @db.Text
+  price           Decimal? @db.Decimal(12, 2)
+  currency        String?
+  payload         Json
+  contentHash     String
+  observedAt      DateTime
+  sourceProduct   SourceProduct @relation(fields: [sourceProductId], references: [id], onDelete: Cascade)
+  @@unique([sourceProductId, contentHash])
+  @@index([tenantId, observedAt])
+}
+
+model Asset {
+  id              String          @id @default(cuid())
+  tenantId        String
+  assetType       String
+  rightsStatus    RightsStatus    @default(UNKNOWN)
+  confidentiality Confidentiality @default(INTERNAL)
+  sourceUrl       String?
+  sourcePageUrl   String?
+  storageKey      String?
+  contentHash     String?
+  attribution     String?
+  metadata        Json?
+  createdAt       DateTime        @default(now())
+  conceptAssets   ConceptAsset[]
+  inspirationAssets InspirationAsset[]
+  @@index([tenantId, rightsStatus])
+  @@index([tenantId, contentHash])
+}
+
+model InspirationItem {
+  id              String   @id @default(cuid())
+  tenantId        String
+  sourceProductId String?
+  title           String
+  note            String?  @db.Text
+  createdAt       DateTime @default(now())
+  sourceProduct   SourceProduct? @relation(fields: [sourceProductId], references: [id], onDelete: SetNull)
+  assets          InspirationAsset[]
+  boardItems      BoardItem[]
+  evidence        OpportunityEvidence[]
+  @@index([tenantId, createdAt])
+}
+
+model InspirationAsset {
+  inspirationId String
+  assetId       String
+  position      Int @default(0)
+  inspiration   InspirationItem @relation(fields: [inspirationId], references: [id], onDelete: Cascade)
+  asset          Asset           @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  @@id([inspirationId, assetId])
+}
+
+model InspirationBoard {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  note      String?  @db.Text
+  createdAt DateTime @default(now())
+  items     BoardItem[]
+  @@index([tenantId, createdAt])
+}
+
+model BoardItem {
+  boardId       String
+  inspirationId String
+  position      Int @default(0)
+  board         InspirationBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  inspiration   InspirationItem  @relation(fields: [inspirationId], references: [id], onDelete: Cascade)
+  @@id([boardId, inspirationId])
+}
+
+model Opportunity {
+  id        String   @id @default(cuid())
+  tenantId  String
+  title     String
+  problem   String   @db.Text
+  audience  String?  @db.Text
+  status    String   @default("DRAFT")
+  score     Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  evidence  OpportunityEvidence[]
+  concepts  ProductConcept[]
+  @@index([tenantId, status])
+}
+
+model OpportunityEvidence {
+  id            String   @id @default(cuid())
+  tenantId      String
+  opportunityId String
+  inspirationId String?
+  evidenceType  String
+  summary       String   @db.Text
+  payload       Json?
+  createdAt     DateTime @default(now())
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  inspiration   InspirationItem? @relation(fields: [inspirationId], references: [id], onDelete: SetNull)
+  @@index([tenantId, opportunityId])
+}
+
+model ProductConcept {
+  id            String   @id @default(cuid())
+  tenantId      String
+  opportunityId String
+  title         String
+  status        String   @default("DRAFT")
+  createdAt     DateTime @default(now())
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
+  versions      ConceptVersion[]
+  projects      DevelopmentProject[]
+  @@index([tenantId, opportunityId])
+}
+
+model ConceptVersion {
+  id          String        @id @default(cuid())
+  tenantId    String
+  conceptId   String
+  version     Int
+  status      VersionStatus @default(DRAFT)
+  content     Json
+  createdAt   DateTime      @default(now())
+  concept     ProductConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  assets      ConceptAsset[]
+  projects    DevelopmentProject[] @relation("ApprovedConceptVersion")
+  visual3DConcepts Visual3DConcept[]
+  @@unique([conceptId, version])
+  @@index([tenantId, status])
+}
+
+// AI 3D 视觉概念（v0.2）：挂在 ConceptVersion 下，仅供造型/材质/多角度观察/评审。
+// 视觉资产，强制标注不可用于工程与制造；视觉材质与工程材料库物理分离，不写入 Material。
+model Visual3DConcept {
+  id               String         @id @default(cuid())
+  tenantId         String
+  conceptVersionId String
+  status           Visual3DStatus @default(QUEUED)
+  assetClass       String         @default("AI_3D_CONCEPT")
+  prompt           String         @db.Text
+  params           Json?
+  provider         String?
+  model            String?
+  modelVersion     String?
+  promptVersion    String?
+  parentId         String?
+  cost             Decimal?       @db.Decimal(12, 4)
+  currency         String?
+  actorId          String?
+  selected         Boolean        @default(false)
+  renders          Json?
+  materialPresets  Json?
+  error            String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  conceptVersion   ConceptVersion @relation(fields: [conceptVersionId], references: [id], onDelete: Cascade)
+  parent           Visual3DConcept?  @relation("Visual3DIteration", fields: [parentId], references: [id], onDelete: SetNull)
+  children         Visual3DConcept[] @relation("Visual3DIteration")
+  @@index([tenantId, conceptVersionId])
+  @@index([tenantId, status])
+}
+
+model ConceptAsset {
+  conceptVersionId String
+  assetId          String
+  purpose          String
+  conceptVersion   ConceptVersion @relation(fields: [conceptVersionId], references: [id], onDelete: Cascade)
+  asset            Asset          @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  @@id([conceptVersionId, assetId])
+}
+
+model DevelopmentProject {
+  id                       String          @id @default(cuid())
+  tenantId                 String
+  conceptId                String?
+  approvedConceptVersionId String?
+  code                     String
+  name                     String
+  status                   ProjectStatus   @default(PLANNING)
+  confidentiality          Confidentiality @default(CONFIDENTIAL)
+  testsPassed              Boolean         @default(false)
+  ownershipComplete        Boolean         @default(false)
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+  tenant                   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  concept                  ProductConcept?  @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+  approvedConceptVersion   ConceptVersion?  @relation("ApprovedConceptVersion", fields: [approvedConceptVersionId], references: [id], onDelete: SetNull)
+  definitions              ProductDefinitionVersion[]
+  boms                     BomVersion[]
+  samples                  Sample[]
+  ipRisks                  IPRiskCase[]
+  ipClearances             IPClearance[]
+  stateTransitions         StateTransitionLog[]
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+}
+
+model ProductDefinitionVersion {
+  id        String        @id @default(cuid())
+  tenantId  String
+  projectId String
+  version   Int
+  status    VersionStatus @default(DRAFT)
+  content   Json
+  createdAt DateTime      @default(now())
+  project   DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  samples   Sample[]
+  @@unique([projectId, version])
+  @@index([tenantId, status])
+}
+
+model Material {
+  id        String   @id @default(cuid())
+  tenantId  String
+  code      String
+  name      String
+  category  String
+  spec      Json
+  unitCost  Decimal? @db.Decimal(12, 4)
+  currency  String?
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, code])
+}
+
+model Component {
+  id        String   @id @default(cuid())
+  tenantId  String
+  code      String
+  name      String
+  category  String
+  spec      Json
+  unitCost  Decimal? @db.Decimal(12, 4)
+  currency  String?
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, code])
+}
+
+model ManufacturingProcess {
+  id        String   @id @default(cuid())
+  tenantId  String
+  code      String
+  name      String
+  category  String
+  constraints Json?
+  risks     Json?
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, code])
+}
+
+model BomVersion {
+  id        String        @id @default(cuid())
+  tenantId  String
+  projectId String
+  version   Int
+  status    VersionStatus @default(DRAFT)
+  totalCost Decimal?      @db.Decimal(14, 4)
+  currency  String?
+  createdAt DateTime      @default(now())
+  project   DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  lines     BomLine[]
+  samples   Sample[]
+  @@unique([projectId, version])
+  @@index([tenantId, status])
+}
+
+model BomLine {
+  id           String   @id @default(cuid())
+  tenantId     String
+  bomVersionId String
+  parentLineId String?
+  itemType     String
+  itemId       String?
+  name         String
+  specification Json?
+  quantity     Decimal  @db.Decimal(14, 4)
+  unit         String
+  unitCost     Decimal? @db.Decimal(14, 4)
+  wasteRate    Decimal? @db.Decimal(7, 4)
+  position     Int      @default(0)
+  bomVersion   BomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Cascade)
+  parent       BomLine? @relation("BomTree", fields: [parentLineId], references: [id], onDelete: SetNull)
+  children     BomLine[] @relation("BomTree")
+  @@index([tenantId, bomVersionId])
+}
+
+model Supplier {
+  id        String   @id @default(cuid())
+  tenantId  String
+  code      String
+  name      String
+  capabilities Json?
+  rating    Decimal? @db.Decimal(3, 2)
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  quotes    SupplierQuote[]
+  samples   Sample[]
+  @@unique([tenantId, code])
+}
+
+model SupplierQuote {
+  id          String   @id @default(cuid())
+  tenantId    String
+  supplierId  String
+  projectId   String
+  version     Int
+  currency    String
+  totalCost   Decimal  @db.Decimal(14, 4)
+  moq         Int?
+  sampleFee   Decimal? @db.Decimal(12, 2)
+  toolingFee  Decimal? @db.Decimal(12, 2)
+  leadDays    Int?
+  payload     Json
+  createdAt   DateTime @default(now())
+  supplier    Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  @@unique([supplierId, projectId, version])
+  @@index([tenantId, projectId])
+}
+
+model Sample {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  projectId           String
+  supplierId          String
+  definitionVersionId String
+  bomVersionId        String
+  version             Int
+  status              String   @default("REQUESTED")
+  actualData          Json?
+  review              Json?
+  createdAt           DateTime @default(now())
+  project             DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  supplier            Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  definitionVersion   ProductDefinitionVersion @relation(fields: [definitionVersionId], references: [id], onDelete: Restrict)
+  bomVersion          BomVersion @relation(fields: [bomVersionId], references: [id], onDelete: Restrict)
+  ipRisks             IPRiskCase[]
+  @@unique([projectId, version])
+  @@index([tenantId, status])
+}
+
+model IPRiskCase {
+  id               String     @id @default(cuid())
+  tenantId         String
+  projectId        String
+  sampleId         String?
+  category         String
+  jurisdictions    String[]
+  description      String     @db.Text
+  severity         Int
+  likelihood       Int
+  score            Int
+  level            RiskLevel
+  status           RiskStatus @default(OPEN)
+  mitigations      Json?
+  ownerId          String?
+  nextReviewAt     DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  project          DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sample           Sample? @relation(fields: [sampleId], references: [id], onDelete: SetNull)
+  @@index([tenantId, projectId, level, status])
+}
+
+model IPClearance {
+  id             String   @id @default(cuid())
+  tenantId       String
+  projectId      String
+  jurisdictions  String[]
+  scope          Json
+  conclusion     String
+  reviewerId     String
+  reviewedAt     DateTime @default(now())
+  expiresAt      DateTime?
+  project        DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([tenantId, projectId, reviewedAt])
+}
+
+model Job {
+  id             String    @id @default(cuid())
+  tenantId       String
+  type           String
+  status         JobStatus @default(QUEUED)
+  idempotencyKey String
+  payload        Json
+  result         Json?
+  error          String?
+  attempts       Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, type, idempotencyKey])
+  @@index([tenantId, status, type])
+}
+
+// AI 能力配置中心(可视化多厂商接入)。都走各家官方接口。
+// 厂商卡片(AiProviderConfig,租户×厂商唯一):存 key(AES-256-GCM 密文)、启用开关、拉取到的可用模型、连通测试结果。
+// 能力绑定(AiCapabilityBinding,租户×能力唯一):视觉解析/概念生图/3D 各选一个 provider+model。
+enum AiProviderId {
+  gemini    // 谷歌
+  openai
+  claude    // Anthropic
+  deepseek
+  qwen      // 阿里 通义千问 Qwen-VL
+  doubao    // 字节 豆包(火山方舟)
+  local     // 本地模型(Ollama/LM Studio,OpenAI 兼容)
+  tripo     // 3D 图生模型
+  meshy     // 3D
+  rodin     // 3D
+  custom3d  // 3D 自定义
+}
+
+enum AiProviderKind {
+  llm       // 文本 / 视觉
+  three_d   // 图生 3D
+}
+
+enum AiCapability {
+  vision    // 产品视觉解析(9 维)
+  image     // 概念生图
+  three_d   // 3D 视觉概念
+}
+
+enum AiTestStatus {
+  untested
+  ok
+  failed
+}
+
+model AiProviderConfig {
+  id              String         @id @default(cuid())
+  tenantId        String
+  provider        AiProviderId
+  kind            AiProviderKind
+  enabled         Boolean        @default(false)
+  apiKeyCipher    String?
+  apiKeyLast4     String?
+  baseUrl         String?        // 覆盖默认官方端点(qwen/doubao/custom3d 用)
+  fetchedModels   String[]       @default([])  // 用 key 从官方 /models 拉到的可用模型
+  lastTestStatus  AiTestStatus   @default(untested)
+  lastTestMessage String?
+  lastTestedAt    DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, provider])
+  @@index([tenantId, kind])
+}
+
+model AiCapabilityBinding {
+  id         String       @id @default(cuid())
+  tenantId   String
+  capability AiCapability
+  provider   AiProviderId
+  model      String
+  updatedAt  DateTime     @updatedAt
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@unique([tenantId, capability])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  tenantId   String
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@index([tenantId, entityType, entityId, createdAt])
+}
+
+model StateTransitionLog {
+  id         String   @id @default(cuid())
+  tenantId   String
+  projectId  String
+  actorId    String?
+  entityType String
+  entityId   String
+  fromStatus String
+  toStatus   String
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  project    DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([tenantId, entityType, entityId, createdAt])
+  @@index([tenantId, projectId, createdAt])
+}

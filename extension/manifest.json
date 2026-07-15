@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "PetR&D Collector",
+  "version": "0.1.0",
+  "description": "在真实浏览器会话里抓取宠物品牌站产品,回传 PetR&D 全球产品库(绕过 bot 封锁)。",
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "host_permissions": ["<all_urls>"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PetR&D Collector"
+  }
+}

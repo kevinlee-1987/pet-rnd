@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<style>
+  :root { --brand:#0e7c66; --sand:#f4f2ee; --ink:#1c201d; --dim:#61695f; --line:#e7e3da; }
+  * { box-sizing: border-box; }
+  body { width: 340px; margin: 0; font: 13px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; color: var(--ink); background: var(--sand); }
+  header { display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line); background:#fff; }
+  header .logo { width:22px; height:22px; border-radius:6px; background:var(--brand); color:#fff; display:grid; place-items:center; font-size:13px; }
+  header b { font-size:14px; }
+  .body { padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
+  label { font-size:11px; color:var(--dim); display:block; margin-bottom:3px; }
+  input { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:8px; font-size:12px; background:#fff; }
+  .row { display:flex; gap:8px; }
+  button { border:0; border-radius:8px; padding:9px 12px; font-size:13px; font-weight:600; cursor:pointer; }
+  .primary { background:var(--brand); color:#fff; flex:1; }
+  .primary:disabled { opacity:.55; cursor:default; }
+  .ghost { background:#fff; border:1px solid var(--line); color:var(--dim); }
+  .status { font-size:12px; color:var(--dim); min-height:18px; }
+  .status.ok { color:var(--brand); font-weight:600; }
+  .status.bad { color:#c5372c; }
+  .warn { font-size:11px; line-height:1.5; color:#8a5a00; background:#fff6e6; border:1px solid #f0dfb8; border-radius:8px; padding:8px 10px; }
+  .summary { border:1px solid var(--line); border-radius:8px; background:#fff; max-height:260px; overflow:auto; font-size:11px; }
+  .sum-head { padding:7px 10px; font-weight:700; border-bottom:1px solid var(--line); background:var(--sand); position:sticky; top:0; }
+  .sum-sec { padding:6px 10px; }
+  .sum-sec b { display:block; margin-bottom:3px; }
+  .sum-sec b.bad { color:#c5372c; }
+  .sum-row { display:flex; justify-content:space-between; gap:8px; padding:2px 0; border-top:1px dashed var(--line); }
+  .sum-row span:first-child { color:var(--ink); word-break:break-all; }
+  .sum-row .dim { color:#9aa197; text-align:right; flex:0 0 auto; max-width:55%; }
+  details { font-size:11px; color:var(--dim); }
+  summary { cursor:pointer; }
+  .hint { font-size:11px; color:#9aa197; }
+</style>
+</head>
+<body>
+  <header><span class="logo">🐾</span><b>PetR&amp;D Collector</b></header>
+  <div class="body">
+    <div class="row">
+      <button id="scan" class="primary">扫描本站并回传</button>
+      <button id="scanPage" class="ghost" title="只抓当前页(单品)">本页</button>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <button id="runTasks" class="primary" style="background:#8a5a00;" title="自动领取 PetR&D 的批量抓取任务,逐站开页抓取">▶ 跑抓取任务</button>
+      <button id="stopTasks" class="ghost" style="display:none;">停止</button>
+    </div>
+    <div id="popupWarn" class="warn" style="display:none;">
+      ⚠ 批量抓取请点下方「在独立标签页运行」。在这个弹窗里跑,一旦你点网页或切窗口,弹窗会被 Chrome 关闭、抓取中断。
+      <button id="openTab" class="ghost" style="width:100%; margin-top:6px;">↗ 在独立标签页运行(推荐,不怕失焦)</button>
+    </div>
+    <div id="status" class="status">在宠物品牌站/产品页点「扫描」;或在 PetR&D「批量抓取」建任务后点「跑抓取任务」。</div>
+    <div id="summary" class="summary" style="display:none;"></div>
+
+    <details>
+      <summary>设置</summary>
+      <div style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
+        <div>
+          <label>PetR&amp;D 入库地址</label>
+          <input id="endpoint" placeholder="http://localhost:3417/api/ingest/products" />
+        </div>
+        <div>
+          <label>令牌(INGEST_TOKEN,开发可留空)</label>
+          <input id="token" type="password" placeholder="留空=开发放行" />
+        </div>
+        <div>
+          <label>每站最多翻页数</label>
+          <input id="maxPages" type="number" min="1" max="50" placeholder="10" />
+        </div>
+        <button id="save" class="ghost">保存设置</button>
+      </div>
+    </details>
+    <p class="hint">在真实浏览器会话里抓取,能绕过 Cloudflare / bot 封锁。支持 Shopify、WooCommerce、JSON-LD/OG,及普通列表页 DOM 兜底(自建站/Cafe24/日站)。列表页请打开产品列表后再扫描。</p>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
