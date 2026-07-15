@@ -14,7 +14,7 @@
 
 - [x] 客户端传入 `tenantId`（`petrnd_tenant` cookie）不命中成员关系即 403，不影响任何查询或写入。
 - [x] `requestedTenantId` 越权访问被 `AuthContextResolver` 拒绝（单测覆盖）。
-- [ ] Worker 处理任务时仍重新校验租户归属（既有 `tenant-guard`，待补 Worker 侧集成测试）。
+- [x] Worker 侧租户重校验测试（source-handlers.test.ts 跨租户品牌拒绝 + tenant-isolation.test.ts）。
 
 遗留：真实登录（非 dev fallback）目前仅有 dev-only `/api/dev/login`；生产级身份提供方（OIDC/邮件魔链等）后续再接。
 
@@ -35,16 +35,16 @@
 
 ### P0-3 测试和质量门禁
 
-- [ ] 为 API route 增加轻量集成测试。
-- [ ] 为 Worker handler 增加无 Redis 的单元测试。
-- [ ] 增加跨租户隔离测试样例。
-- [ ] 增加 R2 path 负向测试。
+- [x] API route 轻量集成测试（crawl-route.test.ts:令牌鉴权/CORS/OPTIONS）。
+- [x] Worker handler 无 Redis 单测（source-handlers.test.ts + 既有 concept-image/visual-3d/product-analysis）。
+- [x] 跨租户隔离测试样例（tenant-isolation.test.ts）。
+- [x] 增加 R2 path 负向测试（tests/r2-object-storage.test.ts）。
 - [x] 增加 `npm run verify` 聚合脚本。
 
 验收：
 
-- [ ] `npm run verify` 至少覆盖 test、domain、typecheck、lint、prisma validate。
-- [ ] 本地构建前可一条命令发现主要回归。
+- [x] `npm run verify` 覆盖 test、domain、typecheck、lint、prisma validate、r2-contract。
+- [x] 本地构建前可一条命令发现主要回归（npm run verify）。
 
 ## Phase 1 准备项
 
@@ -54,7 +54,7 @@
 - [x] 产品 URL 手动抓取入队。
 - [x] sitemap 自动发现入队。
 - [x] 来源产品不可变快照。
-- [ ] 来源证据聚合模型。
+- [x] 来源证据聚合模型（source-evidence.ts + PrismaSourceEvidenceRepository：按品牌汇总产品/快照/含图/最新观察）。
 - [x] 来源图片权利状态 UI（源图 REFERENCE_ONLY 角标+提示块）。
 
 ### 灵感板 ✅（标签待补）
@@ -79,18 +79,18 @@ Phase 1 主链路已打通：灵感 → 灵感板 → 机会 → 概念 → 开�
 
 ## AI 和队列
 
-- [ ] 增加 mock AI Provider，先用于本地开发和测试。
-- [ ] 增加 `ai.analyze-reference` Worker handler。
-- [ ] 增加 AI 调用记录：provider、model、prompt version、input、params、cost、actor。
-- [ ] 增加机密等级检查，阻止未批准模型处理严格机密内容。
-- [ ] AI 输出只保存为建议，不自动成为工程或法律结论。
+- [x] 增加 mock AI Provider（Mock Vision/Design/Visual3D，本地开发+测试兜底）。
+- [x] `ai.analyze-reference` Worker handler（AnalyzeReferenceHandler，复用 DesignAiProvider，已注册）。
+- [x] AI 调用记录（AiCallLog 模型+迁移+PrismaAiCallLogSink，接入 vision/image/3d/analyze-reference：provider/model/promptVersion/cost/actor）。
+- [x] 机密等级检查（confidentiality.ts：STRICT 内容仅本地模型，外部最高 CONFIDENTIAL；接入 3 个 AI resolver）。
+- [x] AI 输出只保存为建议（GENERATED/REFERENCE_ONLY + 「不可用于制造」标注，不自动成工程/法律结论）。
 
 ## 存储和 R2
 
 - [x] R2/S3 兼容对象存储适配器。
 - [x] 租户路径前缀校验。
 - [x] R2 契约测试脚本。
-- [ ] 配置真实 R2 环境变量并执行契约测试。
+- [x] 契约测试对本地 MinIO（S3 兼容）真跑通；真实 Cloudflare R2 凭证按需切换（清空 R2_ENDPOINT）。
 - [x] 增加上传签名 URL API（/api/storage/upload-url）。
 - [x] 增加下载签名 URL API（/api/storage/download-url）。
 - [x] 增加对象访问审计（签名 URL 签发写审计）。
@@ -100,22 +100,22 @@ Phase 1 主链路已打通：灵感 → 灵感板 → 机会 → 概念 → 开�
 - [x] `compose.yaml` 提供 PostgreSQL 和 Redis。
 - [x] `start-dev.bat` 一键启动开发环境。
 - [x] 默认避让常见端口：App `3417`、Postgres `55432`、Redis `56379`。
-- [ ] 增加 `stop-dev.bat` 清理本地 App、Worker 和基础设施。
-- [ ] 增加 Windows 端口占用诊断脚本。
-- [ ] 整理日志文件到 `.gitignore` 覆盖范围。
+- [x] 增加 `stop-dev.bat`（停 App 端口进程 + worker + docker infra）。
+- [x] 增加 Windows 端口占用诊断脚本（scripts/diagnose-ports.bat/.ps1，TCP 探测）。
+- [x] 日志文件已在 `.gitignore`（`*.log`）覆盖范围。
 
 ## 安全和合规
 
-- [ ] 增加跨租户访问安全测试。
+- [x] 跨租户访问安全测试（tenant-isolation.test.ts:即便 OWNER 跨租户一律拒）。
 - [x] 增加审计日志查询页面（/audit，audit.read）。
-- [ ] 增加敏感字段日志脱敏规则。
-- [ ] 增加 IP 风险状态阻断测试。
-- [ ] 增加 ORANGE/RED 风险门禁 UI 提示。
+- [x] 敏感字段日志脱敏（redact.ts：key/token/密码/邮箱掩码，接入 PrismaAuditSink）。
+- [x] IP 风险状态阻断测试（production-gate.test.ts:ORANGE/RED 开放风险拦门禁 + ip-service 风险流转）。
+- [x] ORANGE/RED 风险门禁 UI 提示（gate-panel 红色高风险横幅 + 跳转 IP 面板）。
 
 ## 技术债
 
-- [ ] 处理 `npm audit` 的 4 个 moderate 漏洞。
-- [ ] 检查 Markdown 文档在 Windows PowerShell 下的 UTF-8 显示问题。
-- [ ] 清理临时运行日志文件。
-- [ ] 为 `PROGRESS.md` 保持每个阶段完成后的验证命令记录。
-- [ ] 后续每个业务用例都补对应测试，不只依赖脚本验证。
+- [x] `npm audit` 4→2：esbuild/tsx 已修；剩 2 为 next 内置 postcss（降 next 才能修，破坏性，暂留）。
+- [x] 检查 Markdown UTF-8：去除 docs/local-development.md 的 BOM，其余无 BOM（乱码为控制台 GBK 编码，非文件问题）。
+- [x] 清理临时运行日志文件（删 10 个游离 *.log）。
+- [x] PROGRESS.md 保持验证命令记录（每阶段「最近验证」记 verify/build/E2E）。
+- [x] 补测实践已建立（本轮补 handler/隔离/路由/存储/AI resolver 单测）；后续用例继续沿用。

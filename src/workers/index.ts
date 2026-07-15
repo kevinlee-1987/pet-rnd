@@ -17,10 +17,12 @@ import { createTenantVisionResolver } from '@/modules/ai-providers/application/r
 import { createTenantImageResolver } from '@/modules/ai-providers/application/resolve-image-provider'
 import { createTenant3DResolver } from '@/modules/ai-providers/application/resolve-3d-provider'
 import { createObjectStorage } from '@/infrastructure/storage/create-object-storage'
+import { PrismaAiCallLogSink } from '@/infrastructure/ai/prisma-ai-call-log-sink'
 import { WorkerJobRouter } from './job-router'
 import { createSourceHandlers } from './source/source-handlers'
 import { Visual3DGenerateHandler } from './visual-3d/visual-3d-handlers'
 import { ConceptImageHandler } from './knowledge-ai/concept-image-handler'
+import { AnalyzeReferenceHandler } from './knowledge-ai/analyze-reference-handler'
 import { ProductAnalysisHandler } from './product-library/product-analysis-handler'
 
 loadDotEnv()
@@ -53,20 +55,29 @@ const sourceHandlers = createSourceHandlers({
   analysisEnqueuer,
 })
 const objectStorage = createObjectStorage()
+const aiCallLog = new PrismaAiCallLogSink(prisma)
 const visual3DHandler = new Visual3DGenerateHandler({
   visuals: new PrismaVisual3DRepository(prisma),
   resolveProvider: createTenant3DResolver(new PrismaAiProviderRepository(prisma), objectStorage),
   auditSink: new PrismaAuditSink(prisma),
+  aiCallLog,
 })
 const conceptImageHandler = new ConceptImageHandler({
   images: new PrismaConceptImageRepository(prisma),
   resolveProvider: createTenantImageResolver(new PrismaAiProviderRepository(prisma), objectStorage),
   auditSink: new PrismaAuditSink(prisma),
+  aiCallLog,
 })
 const productAnalysisHandler = new ProductAnalysisHandler({
   analysis: new PrismaProductAnalysisRepository(prisma),
   resolveProvider: createTenantVisionResolver(new PrismaAiProviderRepository(prisma)),
   auditSink: new PrismaAuditSink(prisma),
+  aiCallLog,
+})
+const analyzeReferenceHandler = new AnalyzeReferenceHandler({
+  resolveProvider: createTenantImageResolver(new PrismaAiProviderRepository(prisma), objectStorage),
+  auditSink: new PrismaAuditSink(prisma),
+  aiCallLog,
 })
 const router = new WorkerJobRouter({
   'source.discover': sourceHandlers.discover,
@@ -74,6 +85,7 @@ const router = new WorkerJobRouter({
   'ai.generate-3d-visual': visual3DHandler,
   'ai.generate-concept': conceptImageHandler,
   'ai.analyze-product': productAnalysisHandler,
+  'ai.analyze-reference': analyzeReferenceHandler,
 }, new PrismaJobRecordRepository(prisma))
 
 const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null })

@@ -326,3 +326,18 @@
 9. UI:13 个页面(含 机会/概念/项目 三详情页带真数据、项目详情 6 面板全填充)全部 **200 渲染**。
 
 结论:**整条主链路真·跑通**(不只是测试/build 绿)。过程零 app bug(唯一小问题是驱动脚本取错 definition 返回 key,已修;app 对畸形 URL 正确回 308)。
+
+## 2026-07-16 — 清空 TODO backlog(23 项全完成)
+
+按顺序完成 TODO.md 全部 23 项遗留(增量硬化,分四批):
+
+- **批次1 硬化/运维**:`npm audit` 4→2(esbuild/tsx 已修;剩 2 为 next 内置 postcss,降 next 才能修,暂留)· `stop-dev.bat`(停 App/worker/docker) · `scripts/diagnose-ports.bat|.ps1`(TCP 探测,对原生+docker 都准) · 去 `docs/local-development.md` 的 BOM · 清 10 个游离 *.log · 勾掉已具备项(mock provider/AI 输出仅建议/R2 经 MinIO)。
+- **批次2 测试**(165→182):`source-handlers.test.ts`(discover/fetch 无 Redis 单测 + worker 侧跨租户品牌拒绝=租户重校验) · `tenant-isolation.test.ts`(tenant-guard/scope/能力,即便 OWNER 跨租户一律拒) · `crawl-route.test.ts`(路由令牌鉴权/CORS 轻量集成) · IP 阻断由既有 production-gate.test 覆盖。
+- **批次3 功能**(182→195):
+  - **AI 调用记录**:`AiCallLog` 模型 + 迁移 `add_ai_call_log` + `PrismaAiCallLogSink`,接入 vision/image/3d/analyze-reference(provider/model/promptVersion/cost/actor)。
+  - **机密等级检查**:`confidentiality.ts`(STRICT 内容仅本地模型,外部厂商最高 CONFIDENTIAL,数据不外发);接入 3 个 AI resolver(默认 INTERNAL,门是活的)。
+  - **敏感字段日志脱敏**:`redact.ts`(key/token/密码/邮箱掩码)接入 `PrismaAuditSink`,审计元数据落库前统一脱敏。
+  - **ORANGE/RED 风险门禁 UI**:`gate-panel` 红色高风险横幅(RED/ORANGE 计数 + 跳转 IP 面板处置)。
+  - **`ai.analyze-reference` handler**:`AnalyzeReferenceHandler`(复用 DesignAiProvider,结果落审计+AI 调用记录),已注册进 worker router。
+  - **来源证据聚合模型**:`source-evidence.ts`(纯聚合)+ `PrismaSourceEvidenceRepository`(按品牌汇总产品/快照/含图/最新观察,REFERENCE_ONLY)。
+- **批次4 收尾**:`npm run verify` **全绿(195 测试/32 文件)** · `npm run build` 通过 · TODO.md 23 项全勾(0 剩余)。

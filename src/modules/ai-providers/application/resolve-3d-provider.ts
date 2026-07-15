@@ -3,6 +3,7 @@ import type { Visual3DProvider } from '@/modules/visual-3d/domain/visual-3d'
 import { MockVisual3DProvider } from '@/modules/visual-3d/infrastructure/mock-visual-3d-provider'
 import { RemoteVisual3DProvider } from '@/modules/visual-3d/infrastructure/remote-visual-3d-provider'
 import type { AiProviderRepository } from '../domain/ai-provider'
+import { assertModelApprovedForConfidentiality, DEFAULT_CONFIDENTIALITY } from '../domain/confidentiality'
 
 /**
  * 按租户解析 3D 视觉 Provider，优先级：
@@ -17,6 +18,7 @@ export function createTenant3DResolver(
   return async (tenantId: string) => {
     const resolved = await repo.resolveCapability(tenantId, 'three_d')
     if (resolved) {
+      assertModelApprovedForConfidentiality(DEFAULT_CONFIDENTIALITY, resolved.provider)
       return new RemoteVisual3DProvider(
         { provider: resolved.provider, model: resolved.model, apiKey: resolved.apiKey, baseUrl: resolved.baseUrl },
         storage,

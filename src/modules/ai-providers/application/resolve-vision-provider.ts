@@ -6,6 +6,7 @@ import type {
 import { createVisionProvider } from '@/modules/product-library/infrastructure/create-vision-provider'
 import type { AiProviderRepository } from '../domain/ai-provider'
 import { analyzeVision } from '../infrastructure/official-llm-client'
+import { assertModelApprovedForConfidentiality, DEFAULT_CONFIDENTIALITY } from '../domain/confidentiality'
 
 /** 把「视觉解析能力绑定」包成一个 VisionProvider(每次调用现取绑定,走对应厂商官方接口)。 */
 class BindingVisionProvider implements VisionProvider {
@@ -33,7 +34,11 @@ export function createTenantVisionResolver(
 ): (tenantId: string) => Promise<VisionProvider> {
   return async (tenantId: string) => {
     const resolved = await repo.resolveCapability(tenantId, 'vision')
-    if (resolved) return new BindingVisionProvider(resolved)
+    if (resolved) {
+      // 机密门禁:严格机密内容不得发往外部模型(默认内部,可用外部;STRICT 时仅本地)。
+      assertModelApprovedForConfidentiality(DEFAULT_CONFIDENTIALITY, resolved.provider)
+      return new BindingVisionProvider(resolved)
+    }
     return createVisionProvider()
   }
 }

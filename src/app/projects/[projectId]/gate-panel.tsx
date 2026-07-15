@@ -14,15 +14,20 @@ interface GatePanelProps {
   projectId: string
   items: GateItem[]
   allowed: boolean
+  /** 未关闭的高风险等级(ORANGE/RED),用于醒目阻断提示。 */
+  openHighRisks?: string[]
 }
 
-export function GatePanel({ projectId, items, allowed }: GatePanelProps) {
+export function GatePanel({ projectId, items, allowed, openHighRisks = [] }: GatePanelProps) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState(false)
 
   const passed = items.filter((i) => i.ok).length
+  const redCount = openHighRisks.filter((l) => l === 'RED').length
+  const orangeCount = openHighRisks.filter((l) => l === 'ORANGE').length
+  const hasHighRisk = redCount + orangeCount > 0
 
   async function toggle(field: 'testsPassed' | 'ownershipComplete', next: boolean) {
     setBusy(true)
@@ -61,6 +66,23 @@ export function GatePanel({ projectId, items, allowed }: GatePanelProps) {
       <p className="mt-1 text-xs leading-5 text-ink-faint">
         进入「量产就绪」需满足全部门禁。测试通过 / 权属完整由授权人签核;其余由各阶段数据自动判定。
       </p>
+
+      {hasHighRisk ? (
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50 px-4 py-3" role="alert">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="mt-0.5 h-5 w-5 shrink-0 text-red-600">
+            <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4M12 17h.01" />
+          </svg>
+          <div className="text-[13px] leading-5 text-red-800">
+            <p className="m-0 font-semibold">
+              量产门禁已被高风险阻断:{redCount > 0 ? `${redCount} 项 RED` : ''}{redCount > 0 && orangeCount > 0 ? ' · ' : ''}{orangeCount > 0 ? `${orangeCount} 项 ORANGE` : ''} 未关闭
+            </p>
+            <p className="m-0 mt-0.5 text-red-700">
+              只有把这些高风险处置到已接受(ACCEPTED)或已放行(CLEARED),才能进入量产就绪。请在下方
+              <a href="#ip" className="mx-1 font-semibold underline">IP 风险面板</a>流转处置。
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       <ul className="mt-4 grid gap-2">
         {items.map((item) => (

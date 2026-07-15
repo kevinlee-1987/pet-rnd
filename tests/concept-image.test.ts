@@ -109,7 +109,13 @@ describe('concept image worker handler', () => {
     const repo = new FakeConceptImageRepository()
     const audit = new MemoryAuditSink()
     const provider = new MockDesignAiProvider()
-    const handler = new ConceptImageHandler({ images: repo, resolveProvider: async () => provider, auditSink: audit })
+    const aiCalls: Array<{ capability: string; provider: string; model: string }> = []
+    const handler = new ConceptImageHandler({
+      images: repo,
+      resolveProvider: async () => provider,
+      auditSink: audit,
+      aiCallLog: { async record(r) { aiCalls.push(r) } },
+    })
 
     const result = await handler.handle({
       name: 'ai.generate-concept',
@@ -127,6 +133,8 @@ describe('concept image worker handler', () => {
     expect(repo.saved[0]?.actorId).toBe(owner.userId)
     expect(audit.events[0]?.action).toBe('concept-image.generated')
     expect(audit.events[0]?.metadata).toMatchObject({ generated: 2 })
+    // AI 调用记录:留痕 image 能力 + 模型。
+    expect(aiCalls[0]).toMatchObject({ capability: 'image', model: 'mock-design-v1' })
   })
 })
 

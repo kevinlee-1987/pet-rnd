@@ -1,6 +1,8 @@
 import type { AuditSink } from '@/infrastructure/audit/audit-event'
 import type { Visual3DProvider, Visual3DRepository } from '@/modules/visual-3d/domain/visual-3d'
 import type { Visual3DGeneratePayload } from '@/modules/visual-3d/application/enqueue-visual-3d-generation'
+import type { AiCallLogSink } from '@/modules/ai-providers/domain/ai-call-log'
+import { splitProviderModel } from '@/modules/ai-providers/domain/ai-call-log'
 import type { JobHandler, WorkerJob } from '../job-handler'
 
 export interface Visual3DHandlerDependencies {
@@ -8,6 +10,7 @@ export interface Visual3DHandlerDependencies {
   /** 按租户解析 Provider（绑定 three_d 的真实厂商 > mock），每任务解析，配置改动即时生效。 */
   resolveProvider: (tenantId: string) => Promise<Visual3DProvider>
   auditSink?: AuditSink
+  aiCallLog?: AiCallLogSink
 }
 
 function parsePayload(payload: Readonly<Record<string, unknown>>): Visual3DGeneratePayload {
@@ -60,6 +63,19 @@ export class Visual3DGenerateHandler implements JobHandler {
         currency: result.currency,
         renders: result.renders,
         materialPresets: result.materialPresets,
+      })
+
+      const pm = splitProviderModel(result.provider)
+      await this.dependencies.aiCallLog?.record({
+        tenantId,
+        capability: 'three_d',
+        provider: pm.provider,
+        model: result.model,
+        jobType: 'ai.generate-3d-visual',
+        entityType: 'Visual3DConcept',
+        entityId: payload.visual3DId,
+        costEstimate: result.cost,
+        currency: result.currency,
       })
 
       await this.dependencies.auditSink?.record({

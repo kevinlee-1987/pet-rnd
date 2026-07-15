@@ -146,7 +146,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         </section>
 
         {gate ? (
-          <section id="gate" className="mt-6 scroll-mt-28"><GatePanel projectId={project.id} items={gateItems} allowed={gate.allowed} /></section>
+          <section id="gate" className="mt-6 scroll-mt-28"><GatePanel projectId={project.id} items={gateItems} allowed={gate.allowed} openHighRisks={s ? s.openRiskLevels.filter((l) => l === 'ORANGE' || l === 'RED') : []} /></section>
         ) : null}
 
         <section id="definition" className="mt-6 scroll-mt-28"><DefinitionPanel projectId={project.id} definitions={definitions} /></section>

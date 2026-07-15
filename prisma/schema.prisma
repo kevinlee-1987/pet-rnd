@@ -96,6 +96,7 @@ model Tenant {
   suppliers   Supplier[]
   jobs        Job[]
   auditLogs   AuditLog[]
+  aiCallLogs  AiCallLog[]
   aiProviders AiProviderConfig[]
   aiBindings  AiCapabilityBinding[]
   crawlTasks  CrawlTask[]
@@ -683,6 +684,26 @@ model AuditLog {
   createdAt  DateTime @default(now())
   tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   @@index([tenantId, entityType, entityId, createdAt])
+}
+
+// AI 调用记录:每次真实/mock AI 调用留痕(能力/厂商/模型/成本/操作人),供成本与合规审计。
+model AiCallLog {
+  id            String   @id @default(cuid())
+  tenantId      String
+  capability    String
+  provider      String
+  model         String
+  promptVersion String?
+  jobType       String?
+  entityType    String?
+  entityId      String?
+  costEstimate  String?
+  currency      String?
+  success       Boolean  @default(true)
+  actorId       String?
+  createdAt     DateTime @default(now())
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@index([tenantId, capability, createdAt])
 }
 
 model StateTransitionLog {

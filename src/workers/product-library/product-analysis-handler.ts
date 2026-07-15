@@ -3,6 +3,8 @@ import type {
   ProductAnalysisRepository,
   VisionProvider,
 } from '@/modules/product-library/domain/product-analysis'
+import type { AiCallLogSink } from '@/modules/ai-providers/domain/ai-call-log'
+import { splitProviderModel } from '@/modules/ai-providers/domain/ai-call-log'
 import type { JobHandler, WorkerJob } from '../job-handler'
 
 export interface ProductAnalysisHandlerDependencies {
@@ -10,6 +12,7 @@ export interface ProductAnalysisHandlerDependencies {
   /** 按租户解析 Provider(配置中心活动模型 > env > mock),每任务解析,配置改动即时生效。 */
   resolveProvider: (tenantId: string) => Promise<VisionProvider>
   auditSink?: AuditSink
+  aiCallLog?: AiCallLogSink
 }
 
 export class ProductAnalysisHandler implements JobHandler {
@@ -35,6 +38,17 @@ export class ProductAnalysisHandler implements JobHandler {
     })
 
     const saved = await this.dependencies.analysis.upsertAnalysis(tenantId, sourceProductId, result)
+
+    const pm = splitProviderModel(result.model)
+    await this.dependencies.aiCallLog?.record({
+      tenantId,
+      capability: 'vision',
+      provider: pm.provider,
+      model: pm.model,
+      jobType: 'ai.analyze-product',
+      entityType: 'ProductAnalysis',
+      entityId: saved.analysisId,
+    })
 
     await this.dependencies.auditSink?.record({
       tenantId,

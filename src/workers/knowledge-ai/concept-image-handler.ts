@@ -2,6 +2,8 @@ import type { AuditSink } from '@/infrastructure/audit/audit-event'
 import type { ConceptImageRepository } from '@/modules/knowledge-ai/domain/concept-image'
 import type { DesignAiProvider } from '@/modules/knowledge-ai/domain/provider'
 import type { ConceptImagePayload } from '@/modules/knowledge-ai/application/enqueue-concept-image'
+import type { AiCallLogSink } from '@/modules/ai-providers/domain/ai-call-log'
+import { splitProviderModel } from '@/modules/ai-providers/domain/ai-call-log'
 import type { JobHandler, WorkerJob } from '../job-handler'
 
 export interface ConceptImageHandlerDependencies {
@@ -9,6 +11,7 @@ export interface ConceptImageHandlerDependencies {
   /** 按租户解析 Provider（绑定 image 的真实厂商 > mock），每任务解析，配置改动即时生效。 */
   resolveProvider: (tenantId: string) => Promise<DesignAiProvider>
   auditSink?: AuditSink
+  aiCallLog?: AiCallLogSink
 }
 
 function parsePayload(payload: Readonly<Record<string, unknown>>): ConceptImagePayload {
@@ -63,6 +66,20 @@ export class ConceptImageHandler implements JobHandler {
       )
       assetIds.push(saved.assetId)
     }
+
+    const model = generated[0]?.model ?? provider.provider
+    const pm = splitProviderModel(model)
+    await this.dependencies.aiCallLog?.record({
+      tenantId,
+      capability: 'image',
+      provider: pm.provider,
+      model: pm.model,
+      promptVersion: payload.promptVersion,
+      jobType: 'ai.generate-concept',
+      entityType: 'ConceptVersion',
+      entityId: payload.conceptVersionId,
+      actorId: payload.actorId,
+    })
 
     await this.dependencies.auditSink?.record({
       tenantId,

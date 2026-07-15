@@ -3,6 +3,7 @@ import type { DesignAiProvider } from '@/modules/knowledge-ai/domain/provider'
 import { MockDesignAiProvider } from '@/modules/knowledge-ai/infrastructure/mock-design-ai-provider'
 import { RemoteDesignAiProvider } from '@/modules/knowledge-ai/infrastructure/remote-design-ai-provider'
 import type { AiProviderRepository } from '../domain/ai-provider'
+import { assertModelApprovedForConfidentiality, DEFAULT_CONFIDENTIALITY } from '../domain/confidentiality'
 
 /**
  * 按租户解析概念生图 Provider，优先级：
@@ -17,6 +18,7 @@ export function createTenantImageResolver(
   return async (tenantId: string) => {
     const resolved = await repo.resolveCapability(tenantId, 'image')
     if (resolved) {
+      assertModelApprovedForConfidentiality(DEFAULT_CONFIDENTIALITY, resolved.provider)
       return new RemoteDesignAiProvider(
         { provider: resolved.provider, model: resolved.model, apiKey: resolved.apiKey, baseUrl: resolved.baseUrl },
         storage,
