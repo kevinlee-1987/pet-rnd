@@ -310,3 +310,19 @@
 - R2/S3 契约测试对本地 MinIO **真跑通**(需 `R2_ENDPOINT` 等 env);API 级上传/下载签名往返实测通过。
 - worker 冒烟启动无崩溃(新 resolver 接线 + createObjectStorage 初始化正常)。
 - **仍需 key 才能端到端验证**:概念生图(image key)、3D 生成(Tripo/Meshy key)——代码已接真+留位,补 key 即用。48 crawl 待抓任务需浏览器扩展跑。
+
+### 全链路实机验证(2026-07-15,真数据一条龙,API+worker+UI 三层)
+
+起 app(3000)+worker,用真实产品快照从头走到量产门禁,逐步验证:
+
+1. 灵感收藏(REFERENCE_ONLY)→ 机会(from 灵感,evidenceCount=1)→ 流转 DRAFT→RESEARCHING→READY_FOR_REVIEW→APPROVED→ 评分 82。
+2. 概念(from APPROVED 机会,含 v1)→ 评审 DRAFT→EVALUATING→APPROVED。
+3. **异步 AI**:入队概念生图 → worker 生成 **2 张** GENERATED 资产;入队 3D → worker **READY,4 角度**渲染。(无绑定回退 mock,新 image/3D resolver 去 mock 后异步流正常。)
+4. 项目(from APPROVED 概念,PLANNING)→ 产品定义 v1 冻结(FROZEN)。
+5. 供应链库(材料+2 供应商)→ BOM(MATERIAL 2×10×1.1 + CUSTOM 3)**total=25 成本算对** → 冻结 → 两供应商报价比较(targetCost 25,Δ −1/+5)。
+6. 样品(引用冻结 def+bom+供应商)→ 生命周期 REQUESTED→IN_PRODUCTION→RECEIVED→UNDER_REVIEW→APPROVED + 评审结论。
+7. IP 风险 sev3×like2=6 **YELLOW** + 放行记录。
+8. 项目 PLANNING→…→READY_FOR_PRODUCTION;**量产门禁**:未签核 testsPassed/ownershipComplete 时 →PRODUCTION_READY **被拒 400**(原因「必要测试尚未通过;权属与贡献记录不完整」),签核后 →PRODUCTION_READY **放行 200**。
+9. UI:13 个页面(含 机会/概念/项目 三详情页带真数据、项目详情 6 面板全填充)全部 **200 渲染**。
+
+结论:**整条主链路真·跑通**(不只是测试/build 绿)。过程零 app bug(唯一小问题是驱动脚本取错 definition 返回 key,已修;app 对畸形 URL 正确回 308)。
