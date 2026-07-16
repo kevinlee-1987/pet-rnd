@@ -20,6 +20,7 @@ import { BomPanel } from './bom-panel'
 import { QuotePanel } from './quote-panel'
 import { SamplePanel } from './sample-panel'
 import { IPPanel } from './ip-panel'
+import { AttachmentPanel } from './attachment-panel'
 import { projectStatusLabels } from '../project-status-labels'
 
 export const dynamic = 'force-dynamic'
@@ -56,6 +57,20 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     ipRepo.listRisks(context.tenantId, project.id),
     ipRepo.listClearances(context.tenantId, project.id),
   ])
+
+  const attachmentRows = await prisma.projectAsset.findMany({
+    where: { projectId: project.id, asset: { tenantId: context.tenantId } },
+    orderBy: { createdAt: 'desc' },
+    select: { purpose: true, filename: true, createdAt: true, asset: { select: { id: true, storageKey: true, rightsStatus: true } } },
+  })
+  const attachments = attachmentRows.map((r) => ({
+    assetId: r.asset.id,
+    storageKey: r.asset.storageKey,
+    filename: r.filename,
+    purpose: r.purpose,
+    rightsStatus: r.asset.rightsStatus,
+    createdAt: r.createdAt.toISOString(),
+  }))
 
   const frozenDefinitions = definitions
     .filter((definition) => definition.status === 'FROZEN')
@@ -122,6 +137,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             { id: 'quote', label: '报价' },
             { id: 'sample', label: '样品' },
             { id: 'ip', label: 'IP' },
+            { id: 'attachments', label: '附件' },
           ]
             .filter((x): x is { id: string; label: string } => x !== null)
             .map((x) => (
@@ -180,6 +196,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             }))}
           />
         </section>
+        <section id="attachments" className="mt-6 scroll-mt-28"><AttachmentPanel projectId={project.id} initial={attachments} /></section>
       </div>
     </AppShell>
   )

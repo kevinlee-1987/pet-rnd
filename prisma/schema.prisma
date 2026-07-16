@@ -239,8 +239,21 @@ model Asset {
   createdAt       DateTime        @default(now())
   conceptAssets   ConceptAsset[]
   inspirationAssets InspirationAsset[]
+  projectAssets   ProjectAsset[]
   @@index([tenantId, rightsStatus])
   @@index([tenantId, contentHash])
+}
+
+// 项目附件(工程文件/参考图等),用户上传,经签名 URL 直传对象存储后登记。
+model ProjectAsset {
+  projectId String
+  assetId   String
+  purpose   String
+  filename  String?
+  createdAt DateTime @default(now())
+  project   DevelopmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  asset     Asset              @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  @@id([projectId, assetId])
 }
 
 model InspirationItem {
@@ -405,6 +418,7 @@ model DevelopmentProject {
   ipRisks                  IPRiskCase[]
   ipClearances             IPClearance[]
   stateTransitions         StateTransitionLog[]
+  assets                   ProjectAsset[]
   @@unique([tenantId, code])
   @@index([tenantId, status])
 }
