@@ -51,14 +51,12 @@ export function OpportunityCreateForm({ inspirations }: OpportunityCreateFormPro
           inspirationIds: [...selected],
         }),
       })
-      const payload = (await response.json()) as { ok: boolean; error?: { message: string } }
+      const payload = (await response.json()) as { ok: boolean; data?: { opportunityId: string }; error?: { message: string } }
       if (!response.ok || !payload.ok) throw new Error(payload.error?.message ?? '机会创建失败')
-      setTitle('')
-      setProblem('')
-      setAudience('')
-      setSelected(new Set())
       setState('idle')
-      router.refresh()
+      // 创建后直接进机会详情,接着评分/一键批准。
+      if (payload.data?.opportunityId) router.push(`/opportunities/${payload.data.opportunityId}`)
+      else router.refresh()
     } catch (error) {
       setState('error')
       setMessage(error instanceof Error ? error.message : '机会创建失败')

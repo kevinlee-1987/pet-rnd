@@ -101,10 +101,10 @@ export function QuotePanel({ projectId, targetCost, rows, suppliers }: QuotePane
           </thead>
           <tbody className="divide-y divide-line">
             {rows.map((row, index) => (
-              <tr key={row.supplierId} className={index === 0 ? 'text-brand' : ''}>
-                <td className="py-1.5">
+              <tr key={row.supplierId} className={index === 0 ? 'bg-brand-soft/40 font-medium text-brand' : ''}>
+                <td className="rounded-l-lg py-1.5 pl-2">
                   {row.supplierName}
-                  {index === 0 ? <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] text-brand">最低</span> : null}
+                  {index === 0 ? <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-[10px] font-semibold text-white">✓ 最优</span> : null}
                 </td>
                 <td className="py-1.5 font-mono">v{row.version}</td>
                 <td className="py-1.5 text-right font-mono">{row.currency} {row.totalCost}</td>

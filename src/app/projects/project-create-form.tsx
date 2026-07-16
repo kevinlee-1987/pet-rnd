@@ -40,13 +40,12 @@ export function ProjectCreateForm({ approvedConcepts, initialConceptId = '' }: P
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ conceptId, code, name }),
       })
-      const payload = (await response.json()) as { ok: boolean; error?: { message: string } }
+      const payload = (await response.json()) as { ok: boolean; data?: { projectId: string }; error?: { message: string } }
       if (!response.ok || !payload.ok) throw new Error(payload.error?.message ?? '项目创建失败')
-      setConceptId('')
-      setCode('')
-      setName('')
       setState('idle')
-      router.refresh()
+      // 创建后直接进项目详情,接着走开发资料(定义→BOM→…),不停在列表。
+      if (payload.data?.projectId) router.push(`/projects/${payload.data.projectId}`)
+      else router.refresh()
     } catch (error) {
       setState('error')
       setMessage(error instanceof Error ? error.message : '项目创建失败')

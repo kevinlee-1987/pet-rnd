@@ -122,14 +122,14 @@ export function BomPanel({ projectId, boms }: BomPanelProps) {
                 <span className="font-mono text-sm text-brand">
                   {bom.currency} {bom.totalCost ?? '0'}
                 </span>
-                {bom.status === 'DRAFT' ? (
+                {bom.status === 'DRAFT' && bom.lines.length > 0 ? (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => call(`/api/boms/${bom.id}`, 'PATCH', { freeze: true }, '已冻结 BOM')}
-                    className="rounded-full border border-brand/40 px-3 py-1 text-[11px] font-semibold text-brand transition hover:bg-brand-soft disabled:opacity-60"
+                    className="rounded-full bg-brand px-4 py-1.5 text-[11px] font-semibold text-white transition hover:bg-brand-ink disabled:opacity-60"
                   >
-                    冻结
+                    ✓ 冻结此 BOM（推进）
                   </button>
                 ) : null}
               </div>

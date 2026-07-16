@@ -133,9 +133,9 @@ export function DefinitionPanel({ projectId, definitions }: DefinitionPanelProps
                   type="button"
                   onClick={() => freeze(definition.id)}
                   disabled={busy}
-                  className="rounded-full border border-brand/40 px-3 py-1 text-[11px] font-semibold text-brand transition hover:bg-brand-soft disabled:opacity-60"
+                  className="rounded-full bg-brand px-4 py-1.5 text-[11px] font-semibold text-white transition hover:bg-brand-ink disabled:opacity-60"
                 >
-                  冻结
+                  ✓ 冻结此版本（推进）
                 </button>
               ) : null}
             </div>

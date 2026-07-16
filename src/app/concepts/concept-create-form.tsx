@@ -32,13 +32,12 @@ export function ConceptCreateForm({ approvedOpportunities, initialOpportunityId 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ opportunityId, title, summary }),
       })
-      const payload = (await response.json()) as { ok: boolean; error?: { message: string } }
+      const payload = (await response.json()) as { ok: boolean; data?: { conceptId: string }; error?: { message: string } }
       if (!response.ok || !payload.ok) throw new Error(payload.error?.message ?? '概念创建失败')
-      setTitle('')
-      setSummary('')
-      setOpportunityId('')
       setState('idle')
-      router.refresh()
+      // 创建后直接进概念详情,接着挂 AI 图/评审。
+      if (payload.data?.conceptId) router.push(`/concepts/${payload.data.conceptId}`)
+      else router.refresh()
     } catch (error) {
       setState('error')
       setMessage(error instanceof Error ? error.message : '概念创建失败')
