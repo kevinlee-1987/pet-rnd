@@ -6,6 +6,7 @@ import { tryGetPageAuthContext } from '../api/_shared/auth'
 import { SignInNotice } from '../_shared/sign-in-notice'
 import { AppShell } from '../_shell/app-shell'
 import { LibraryGrid } from './library-grid'
+import { FacetGroup } from './facet-group'
 
 export const dynamic = 'force-dynamic'
 
@@ -96,29 +97,11 @@ export default async function LibraryPage({
             {FILTER_KEYS.map((key) => {
               const list = facets[key]
               if (list.length === 0) return null
-              return (
-                <div key={key} className="border-b border-line py-3">
-                  <h4 className="mb-2 font-mono text-[12px] uppercase tracking-wide text-ink-dim">{FACET_TITLES[key]}</h4>
-                  <div className="flex flex-col gap-0.5">
-                    {list.map((facet) => {
-                      const on = filters[key] === facet.value
-                      return (
-                        <Link
-                          key={facet.value}
-                          href={buildHref(filters, key, on ? null : facet.value)}
-                          className={
-                            'flex items-center gap-2 rounded-md px-1.5 py-1 text-[13px] transition ' +
-                            (on ? 'font-semibold text-brand' : 'text-ink-dim hover:bg-sand-s2 hover:text-ink')
-                          }
-                        >
-                          <span className="flex-1">{facet.value}</span>
-                          <span className="font-mono text-[11px] text-ink-faint">{facet.count}</span>
-                        </Link>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
+              const items = list.map((facet) => {
+                const on = filters[key] === facet.value
+                return { value: facet.value, count: facet.count, active: on, href: buildHref(filters, key, on ? null : facet.value) }
+              })
+              return <FacetGroup key={key} title={FACET_TITLES[key]} items={items} />
             })}
           </aside>
 
