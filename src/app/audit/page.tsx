@@ -66,13 +66,30 @@ export default async function AuditPage({
   return (
     <AppShell active="audit">
       <div className="px-4 py-6 md:px-7 md:py-8">
-        <div className="mb-6">
-          <p className="font-mono text-[11.5px] uppercase tracking-[0.16em] text-brand">Audit</p>
-          <h1 className="mt-2 text-[clamp(24px,3.4vw,32px)] font-semibold tracking-tight">审计日志</h1>
-          <p className="mt-2 max-w-[62ch] text-sm text-ink-dim">
-            本租户所有写操作的不可变审计记录（按能力/租户隔离）。仅
-            <span className="mx-1 font-mono text-brand">audit.read</span> 角色可见。
-          </p>
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="font-mono text-[11.5px] uppercase tracking-[0.16em] text-brand">Audit</p>
+            <h1 className="mt-2 text-[clamp(24px,3.4vw,32px)] font-semibold tracking-tight">审计日志</h1>
+            <p className="mt-2 max-w-[62ch] text-sm text-ink-dim">
+              本租户所有写操作的不可变审计记录（按能力/租户隔离）。仅
+              <span className="mx-1 font-mono text-brand">audit.read</span> 角色可见。
+            </p>
+          </div>
+          <a
+            href={`/api/audit-events/export${(() => {
+              const p = new URLSearchParams()
+              if (filter.action) p.set('action', filter.action)
+              if (filter.actorId) p.set('actorId', filter.actorId)
+              if (filter.entityType) p.set('entityType', filter.entityType)
+              if (str(sp.from)) p.set('from', str(sp.from)!)
+              if (str(sp.to)) p.set('to', str(sp.to)!)
+              const s = p.toString()
+              return s ? '?' + s : ''
+            })()}`}
+            className="shrink-0 rounded-full border border-line-strong px-4 py-2 text-sm text-ink-dim transition hover:border-brand hover:text-brand"
+          >
+            ↓ 导出 CSV
+          </a>
         </div>
 
         {/* AI 调用与成本看板(近 30 天) */}

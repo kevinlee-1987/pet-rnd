@@ -60,12 +60,20 @@ export default async function LibraryPage({
   return (
     <AppShell active="library">
       <div className="px-4 py-6 md:px-7 md:py-8">
-        <div className="mb-6">
-          <p className="font-mono text-[11.5px] uppercase tracking-[0.16em] text-brand">Global library</p>
-          <h1 className="mt-2 text-[clamp(24px,3.4vw,32px)] font-semibold tracking-tight">全球产品库</h1>
-          <p className="mt-2 max-w-[62ch] text-sm text-ink-dim">
-            跨品牌、跨渠道汇聚的产品,按 AI 解析出的多维标签筛选。悬停卡片可收藏进灵感板,点开看完整视觉解析。
-          </p>
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="font-mono text-[11.5px] uppercase tracking-[0.16em] text-brand">Global library</p>
+            <h1 className="mt-2 text-[clamp(24px,3.4vw,32px)] font-semibold tracking-tight">全球产品库</h1>
+            <p className="mt-2 max-w-[62ch] text-sm text-ink-dim">
+              跨品牌、跨渠道汇聚的产品,按 AI 解析出的多维标签筛选。悬停卡片可收藏进灵感板,点开看完整视觉解析。
+            </p>
+          </div>
+          <a
+            href={`/api/products/export${activeFilters.length > 0 ? '?' + new URLSearchParams(filters as Record<string, string>).toString() : ''}`}
+            className="shrink-0 rounded-full border border-line-strong px-4 py-2 text-sm text-ink-dim transition hover:border-brand hover:text-brand"
+          >
+            ↓ 导出 CSV
+          </a>
         </div>
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-[210px_1fr]">
