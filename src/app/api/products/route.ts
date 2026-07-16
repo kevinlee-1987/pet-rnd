@@ -20,18 +20,27 @@ function readFilters(url: URL): LibraryFilters {
   }
 }
 
+function readInt(url: URL, key: string, def: number, max: number): number {
+  const n = Number.parseInt(url.searchParams.get(key) ?? '', 10)
+  if (!Number.isFinite(n) || n < 0) return def
+  return Math.min(n, max)
+}
+
 export async function GET(request: Request) {
   try {
     const context = await getServerAuthContext(request)
     const url = new URL(request.url)
     const filters = readFilters(url)
+    const limit = readInt(url, 'limit', 60, 120)
+    const offset = readInt(url, 'offset', 0, 1_000_000)
     const repo = new PrismaProductLibraryRepository(prisma)
+    // offset>0 是「加载更多」翻页,不必重算 facets/total(首屏已给)。
     const [products, facets, total] = await Promise.all([
-      repo.query(context.tenantId, filters, 120),
-      repo.facets(context.tenantId, filters),
-      repo.totalCount(context.tenantId, filters),
+      repo.query(context.tenantId, filters, limit, offset),
+      offset === 0 ? repo.facets(context.tenantId, filters) : Promise.resolve(null),
+      offset === 0 ? repo.totalCount(context.tenantId, filters) : Promise.resolve(null),
     ])
-    return ok({ tenantId: context.tenantId, total, filters, facets, products })
+    return ok({ tenantId: context.tenantId, total, filters, facets, products, limit, offset, hasMore: products.length === limit })
   } catch (error) {
     return failFromError(error, 'PRODUCTS_READ_FAILED', '产品库读取失败')
   }

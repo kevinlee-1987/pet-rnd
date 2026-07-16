@@ -49,9 +49,10 @@ export default async function LibraryPage({
   }
 
   const repo = new PrismaProductLibraryRepository(prisma)
-  const [products, facets] = await Promise.all([
-    repo.query(context.tenantId, filters, 120),
+  const [products, facets, total] = await Promise.all([
+    repo.query(context.tenantId, filters, 60),
     repo.facets(context.tenantId, filters),
+    repo.totalCount(context.tenantId, filters),
   ])
 
   const activeFilters = FILTER_KEYS.filter((k) => filters[k])
@@ -116,7 +117,7 @@ export default async function LibraryPage({
           {/* grid */}
           <div>
             {products.length > 0 ? (
-              <LibraryGrid products={products} />
+              <LibraryGrid initialProducts={products} total={total} filters={filters as Record<string, string>} />
             ) : (
               <div className="rounded-2xl border border-dashed border-line-strong p-12 text-center">
                 <p className="text-sm text-ink-dim">

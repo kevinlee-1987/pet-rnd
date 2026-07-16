@@ -47,11 +47,13 @@ export class PrismaProductLibraryRepository implements ProductLibraryRepository 
     return { tenantId, ...(analysis ? { analysis: { is: analysis } } : {}) }
   }
 
-  async query(tenantId: string, filters: LibraryFilters, limit: number): Promise<ProductCard[]> {
+  async query(tenantId: string, filters: LibraryFilters, limit: number, offset = 0): Promise<ProductCard[]> {
     const products = await this.prisma.sourceProduct.findMany({
       where: this.buildWhere(tenantId, filters),
-      orderBy: { lastSeenAt: 'desc' },
+      // 加 id 次级排序保证分页确定性(lastSeenAt 可能相同)。
+      orderBy: [{ lastSeenAt: 'desc' }, { id: 'desc' }],
       take: limit,
+      skip: offset,
       select: {
         id: true,
         externalId: true,

@@ -66,7 +66,7 @@ export interface ProductDetail {
 }
 
 export interface ProductLibraryRepository {
-  query(tenantId: string, filters: LibraryFilters, limit: number): Promise<ProductCard[]>
+  query(tenantId: string, filters: LibraryFilters, limit: number, offset?: number): Promise<ProductCard[]>
   /** 各维度计数随已选筛选联动:统计某维度时排除该维度自身的筛选(可继续在本维度内切换)。 */
   facets(tenantId: string, filters: LibraryFilters): Promise<LibraryFacets>
   getDetail(tenantId: string, productId: string): Promise<ProductDetail | null>

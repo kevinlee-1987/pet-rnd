@@ -1,9 +1,11 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ProductCard, type CardProduct } from './product-card'
+
+const PAGE_SIZE = 60
 
 function matches(product: CardProduct, q: string): boolean {
   const hay = [product.title, product.category, product.style, product.material, product.priceTier, product.brandName]
@@ -13,13 +15,76 @@ function matches(product: CardProduct, q: string): boolean {
   return hay.includes(q)
 }
 
-export function LibraryGrid({ products }: { products: CardProduct[] }) {
+export function LibraryGrid({
+  initialProducts,
+  total,
+  filters,
+}: {
+  initialProducts: CardProduct[]
+  total: number
+  filters: Record<string, string>
+}) {
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [collecting, setCollecting] = useState(false)
   const [toast, setToast] = useState('')
+
+  // 无限滚动:首屏 SSR 的 initialProducts 为第一页,滚到底追加。
+  const [products, setProducts] = useState<CardProduct[]>(initialProducts)
+  const [loading, setLoading] = useState(false)
+  const [reachedEnd, setReachedEnd] = useState(initialProducts.length >= total)
+  const loadingRef = useRef(false)
+
+  // 筛选变化(SSR 重渲染)时重置分页。
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setProducts(initialProducts)
+    setReachedEnd(initialProducts.length >= total)
+  }, [initialProducts, total])
+
+  const loadMore = useCallback(async () => {
+    if (loadingRef.current || reachedEnd) return
+    loadingRef.current = true
+    setLoading(true)
+    try {
+      const params = new URLSearchParams(filters)
+      params.set('offset', String(products.length))
+      params.set('limit', String(PAGE_SIZE))
+      const res = await fetch(`/api/products?${params.toString()}`)
+      const data = (await res.json()) as { ok: boolean; data?: { products: CardProduct[]; hasMore: boolean } }
+      if (data.ok && data.data) {
+        setProducts((prev) => {
+          const seen = new Set(prev.map((p) => p.id))
+          const fresh = data.data!.products.filter((p) => !seen.has(p.id))
+          return [...prev, ...fresh]
+        })
+        if (!data.data.hasMore || data.data.products.length === 0) setReachedEnd(true)
+      }
+    } catch {
+      /* 忽略,下次滚动再试 */
+    } finally {
+      loadingRef.current = false
+      setLoading(false)
+    }
+  }, [filters, products.length, reachedEnd])
+
+  // 用窗口滚动监听「接近底部」触发,不依赖 masonry columns 布局下会错位的哨兵。
+  useEffect(() => {
+    if (reachedEnd) return
+    const onScroll = () => {
+      const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 800
+      if (nearBottom) void loadMore()
+    }
+    onScroll() // 首屏若不够高立即补一页
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [loadMore, reachedEnd])
 
   const q = query.trim().toLowerCase()
   const filtered = useMemo(() => (q ? products.filter((p) => matches(p, q)) : products), [products, q])
@@ -96,8 +161,8 @@ export function LibraryGrid({ products }: { products: CardProduct[] }) {
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className="text-[13px] text-ink-dim">
-          <b className="text-ink">{filtered.length}</b>
-          {q ? ` / ${products.length}` : ''} 款
+          已加载 <b className="text-ink">{products.length}</b> / 共 {total} 款
+          {q ? `（筛出 ${filtered.length}）` : ''}
         </span>
         {!q && suggestions.length > 0 ? (
           <>
@@ -128,6 +193,13 @@ export function LibraryGrid({ products }: { products: CardProduct[] }) {
           没有匹配「{query}」的产品。
         </div>
       )}
+
+      {/* 无限滚动哨兵 + 状态(仅在未搜索时翻页;搜索是对已加载集的即时过滤) */}
+      {!q ? (
+        <div className="mt-6 flex justify-center py-4 text-[13px] text-ink-faint">
+          {loading ? '加载中…' : reachedEnd ? `已加载全部 ${products.length} 款` : '滚动加载更多…'}
+        </div>
+      ) : null}
 
       {/* 批量收藏动作条 */}
       {selectMode && selected.size > 0 ? (
