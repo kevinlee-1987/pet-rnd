@@ -8,6 +8,7 @@ import { PrismaConceptImageRepository } from '@/modules/knowledge-ai/infrastruct
 import { tryGetPageAuthContext } from '../../api/_shared/auth'
 import { SignInNotice } from '../../_shared/sign-in-notice'
 import { AppShell } from '../../_shell/app-shell'
+import { CommentThread } from '../../_shared/comment-thread'
 import { ConceptEditor } from './concept-editor'
 import { Visual3DPanel } from './visual-3d-panel'
 import { ConceptImagePanel } from './concept-image-panel'
@@ -95,6 +96,7 @@ export default async function ConceptDetailPage({ params }: { params: Promise<{ 
             ))}
           </div>
         </section>
+        <section className="mt-6"><CommentThread entityType="ProductConcept" entityId={concept.id} /></section>
       </div>
     </AppShell>
   )

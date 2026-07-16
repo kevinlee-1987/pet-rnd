@@ -101,6 +101,20 @@ model Tenant {
   aiBindings  AiCapabilityBinding[]
   crawlTasks  CrawlTask[]
   notifications Notification[]
+  comments    Comment[]
+}
+
+// 卡片/实体评论(项目/机会/概念等)。团队讨论线程。
+model Comment {
+  id         String   @id @default(cuid())
+  tenantId   String
+  entityType String
+  entityId   String
+  userId     String
+  body       String   @db.Text
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@index([tenantId, entityType, entityId, createdAt])
 }
 
 // 站内通知。关键事件(状态流转/门禁/AI 完成/指派)推给相关成员。

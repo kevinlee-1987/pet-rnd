@@ -22,6 +22,7 @@ import { SamplePanel } from './sample-panel'
 import { IPPanel } from './ip-panel'
 import { AttachmentPanel } from './attachment-panel'
 import { AssignControl } from './assign-control'
+import { CommentThread } from '../../_shared/comment-thread'
 import { projectStatusLabels } from '../project-status-labels'
 
 export const dynamic = 'force-dynamic'
@@ -199,6 +200,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           />
         </section>
         <section id="attachments" className="mt-6 scroll-mt-28"><AttachmentPanel projectId={project.id} initial={attachments} /></section>
+        <section id="discussion" className="mt-6 scroll-mt-28"><CommentThread entityType="DevelopmentProject" entityId={project.id} /></section>
       </div>
     </AppShell>
   )

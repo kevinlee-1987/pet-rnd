@@ -6,6 +6,7 @@ import { PrismaOpportunityRepository } from '@/modules/intelligence/infrastructu
 import { tryGetPageAuthContext } from '../../api/_shared/auth'
 import { SignInNotice } from '../../_shared/sign-in-notice'
 import { AppShell } from '../../_shell/app-shell'
+import { CommentThread } from '../../_shared/comment-thread'
 import { OpportunityEditor } from './opportunity-editor'
 
 export const dynamic = 'force-dynamic'
@@ -107,6 +108,7 @@ export default async function OpportunityDetailPage({
             {opportunity.evidence.length === 0 ? <p className="text-sm text-ink-faint">暂无证据。</p> : null}
           </div>
         </section>
+        <section className="mt-6"><CommentThread entityType="Opportunity" entityId={opportunity.id} /></section>
       </div>
     </AppShell>
   )
