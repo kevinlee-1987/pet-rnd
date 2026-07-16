@@ -341,3 +341,16 @@
   - **`ai.analyze-reference` handler**:`AnalyzeReferenceHandler`(复用 DesignAiProvider,结果落审计+AI 调用记录),已注册进 worker router。
   - **来源证据聚合模型**:`source-evidence.ts`(纯聚合)+ `PrismaSourceEvidenceRepository`(按品牌汇总产品/快照/含图/最新观察,REFERENCE_ONLY)。
 - **批次4 收尾**:`npm run verify` **全绿(195 测试/32 文件)** · `npm run build` 通过 · TODO.md 23 项全勾(0 剩余)。
+
+## 2026-07-16 — 产品成熟度优化(第一批,对标成熟产品)
+
+按「后端已就绪→前端补齐」的价值/投入比顺序做了 5 项,每项实机验证 + 独立 commit:
+
+1. **产品库游标分页 + 无限滚动**(dc754a3):repo.query 加 offset,`/api/products` 支持 limit/offset+hasMore,LibraryGrid 首屏 60 条、窗口滚动接近底部追加(按 id 去重)。8208 款可翻页。之前固定 120 条撞规模墙。实测滚动 60→480。
+2. **附件上传 UI**(d933149):ProjectAsset 链表+迁移,`/api/projects/[id]/assets` GET/POST,AttachmentPanel 走签名 URL 直传 MinIO→登记 USER_OWNED→列表→签名下载。补齐「签名 URL 后端有、前端没接」。附带修 .env R2_ENDPOINT 编码损坏。
+3. **AI 调用与成本看板**(5d34f05):PrismaAiCallLogQuery.summarize,/audit 顶部 4 卡+按能力/厂商/模型明细。附带修 worker 因坏 .env 启动崩溃。
+4. **软删 + 回收站 + 撤销**(c3ba068):CrawlTask 加 deletedAt+迁移,DELETE 改软删,GET `?deleted=true` 回收站,restore 接口,UI 撤销+回收站视图。替代硬删。
+5. **站内通知 + 铃铛 + 项目指派**(beb35ea):Notification 模型+迁移,sink/query,`/api/notifications`(列/未读/已读)+`/api/members`+`/api/projects/[id]/assign`。生成点:概念图完成→通知触发人、指派→通知成员。AppShell 铃铛(未读徽标+下拉,20s 轮询)+项目详情指派控件。补齐「流程走完没人知道」。
+
+验证:每项 typecheck/lint 绿、实机端到端跑通;收尾 `npm run test` 195 例、`npm run build` 通过。
+未做(更大、需决策):真语义/视觉搜索(需 embedding 模型)、趋势/热度信号(需数据源)、真实身份+成员管理 UI(需 OIDC/SSO 选型)、供应商自助报价门户、全局搜索、导出报表。
