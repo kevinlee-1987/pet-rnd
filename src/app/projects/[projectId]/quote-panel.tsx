@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { Collapsible } from '../../_shared/collapsible'
 
 interface Row {
   supplierId: string
@@ -124,11 +125,13 @@ export function QuotePanel({ projectId, targetCost, rows, suppliers }: QuotePane
         </table>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-line pt-4">
+      <div className="mt-4">
+       <Collapsible title={rows.length === 0 ? '＋ 记录供应商报价' : '＋ 新报价'} defaultOpen={rows.length === 0}>
+        <div className="flex flex-wrap items-end gap-2">
         <select
           value={form.supplierId ?? ''}
           onChange={(e) => set('supplierId', e.target.value)}
-          className="rounded-lg border border-line bg-sand-s2 px-2 py-1.5 text-xs outline-none focus:border-brand"
+          className="rounded-lg border border-line bg-sand px-2 py-1.5 text-xs outline-none focus:border-brand"
         >
           <option value="">选择供应商…</option>
           {suppliers.map((s) => <option key={s.id} value={s.id}>{s.code} · {s.name}</option>)}
@@ -148,6 +151,8 @@ export function QuotePanel({ projectId, targetCost, rows, suppliers }: QuotePane
         </button>
         {suppliers.length === 0 ? <p className="w-full text-xs text-ink-faint">还没有供应商,先去 <a href="/catalog" className="text-brand">供应链库</a> 添加。</p> : null}
         {message ? <p className={error ? 'w-full text-xs text-red-600' : 'w-full text-xs text-brand'}>{message}</p> : null}
+        </div>
+       </Collapsible>
       </div>
     </div>
   )

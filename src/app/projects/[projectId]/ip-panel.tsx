@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { allowedRiskTransitions, riskNextStep, type RiskStatus } from '@/modules/intellectual-property/domain/ip-risk'
+import { Collapsible } from '../../_shared/collapsible'
 
 interface Risk {
   id: string
@@ -99,8 +100,10 @@ export function IPPanel({ projectId, risks, clearances }: IPPanelProps) {
       ) : null}
 
       {/* 风险评估 */}
-      <div className="mt-4 flex flex-wrap items-end gap-2 border-b border-line pb-4">
-        <input value={risk.category ?? ''} onChange={(e) => setRisk((p) => ({ ...p, category: e.target.value }))} placeholder="类别 外观/商标…" className="w-28 rounded-lg border border-line bg-sand-s2 px-2 py-1.5 text-xs outline-none focus:border-brand" />
+      <div className="mt-4">
+       <Collapsible title={risks.length === 0 ? '＋ 评估 IP 风险' : '＋ 新风险'} defaultOpen={risks.length === 0}>
+        <div className="flex flex-wrap items-end gap-2">
+        <input value={risk.category ?? ''} onChange={(e) => setRisk((p) => ({ ...p, category: e.target.value }))} placeholder="类别 外观/商标…" className="w-28 rounded-lg border border-line bg-sand px-2 py-1.5 text-xs outline-none focus:border-brand" />
         <input value={risk.jurisdictions ?? ''} onChange={(e) => setRisk((p) => ({ ...p, jurisdictions: e.target.value }))} placeholder="辖区 CN,US" className="w-24 rounded-lg border border-line bg-sand-s2 px-2 py-1.5 text-xs outline-none focus:border-brand" />
         <input value={risk.description ?? ''} onChange={(e) => setRisk((p) => ({ ...p, description: e.target.value }))} placeholder="风险描述" className="min-w-[160px] flex-1 rounded-lg border border-line bg-sand-s2 px-2 py-1.5 text-xs outline-none focus:border-brand" />
         <select value={risk.severity ?? '3'} onChange={(e) => setRisk((p) => ({ ...p, severity: e.target.value }))} className="rounded-lg border border-line bg-sand-s2 px-2 py-1.5 text-xs outline-none focus:border-brand" title="严重度">
@@ -123,6 +126,8 @@ export function IPPanel({ projectId, risks, clearances }: IPPanelProps) {
         >
           评估风险
         </button>
+        </div>
+       </Collapsible>
       </div>
 
       <div className="mt-4 grid gap-2">

@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { allowedSampleTransitions, sampleNextStep, type SampleStatus } from '@/modules/sourcing-sampling/domain/sample-state'
+import { Collapsible } from '../../_shared/collapsible'
 
 interface Sample {
   id: string
@@ -90,8 +91,10 @@ export function SamplePanel({ projectId, samples, frozenDefinitions, frozenBoms,
         每个样品明确引用一个供应商、一个冻结的产品定义版本和一个冻结的 BOM 版本，避免使用错误资料。
       </p>
 
-      <div className="mt-4 flex flex-wrap items-end gap-2 border-b border-line pb-4">
-        <select value={form.supplierId ?? ''} onChange={(e) => setForm((p) => ({ ...p, supplierId: e.target.value }))} className="rounded-lg border border-line bg-sand-s2 px-2 py-1.5 text-xs outline-none focus:border-brand">
+      <div className="mt-4">
+       <Collapsible title={samples.length === 0 ? '＋ 请求打样' : '＋ 新样品'} defaultOpen={samples.length === 0}>
+        <div className="flex flex-wrap items-end gap-2">
+        <select value={form.supplierId ?? ''} onChange={(e) => setForm((p) => ({ ...p, supplierId: e.target.value }))} className="rounded-lg border border-line bg-sand px-2 py-1.5 text-xs outline-none focus:border-brand">
           <option value="">供应商…</option>
           {suppliers.map((s) => <option key={s.id} value={s.id}>{s.code} · {s.name}</option>)}
         </select>
@@ -117,6 +120,8 @@ export function SamplePanel({ projectId, samples, frozenDefinitions, frozenBoms,
         </button>
         {blocked ? <p className="w-full text-xs text-amber-700">需先冻结一个产品定义版本和一个 BOM 版本才能打样。</p> : null}
         {message ? <p className={error ? 'w-full text-xs text-red-600' : 'w-full text-xs text-brand'}>{message}</p> : null}
+        </div>
+       </Collapsible>
       </div>
 
       <div className="mt-4 grid gap-3">

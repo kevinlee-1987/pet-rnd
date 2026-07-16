@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { Collapsible } from '../../_shared/collapsible'
 
 interface DefinitionVersion {
   id: string
@@ -85,32 +86,36 @@ export function DefinitionPanel({ projectId, definitions, seedBrief = '' }: Defi
         版本化规格与开发 Brief。冻结后不可修改，只能创建新版本；冻结新版本会取代旧的冻结版本。
       </p>
 
-      <div className="mt-4 flex flex-col gap-2">
+      <div className="mt-4">
+       <Collapsible title={definitions.length === 0 ? '＋ 新建产品定义（第 1 版）' : '＋ 新建定义版本'} defaultOpen={definitions.length === 0}>
+        <div className="flex flex-col gap-2">
         <textarea
           value={brief}
           onChange={(event) => setBrief(event.target.value)}
           rows={2}
-          className="w-full rounded-xl border border-line bg-sand-s2 px-3 py-2 text-sm outline-none transition focus:border-brand"
+          className="w-full rounded-xl border border-line bg-sand px-3 py-2 text-sm outline-none transition focus:border-brand"
           placeholder="开发 Brief：目标、卖点、约束"
         />
         <textarea
           value={specification}
           onChange={(event) => setSpecification(event.target.value)}
           rows={2}
-          className="w-full rounded-xl border border-line bg-sand-s2 px-3 py-2 text-sm outline-none transition focus:border-brand"
+          className="w-full rounded-xl border border-line bg-sand px-3 py-2 text-sm outline-none transition focus:border-brand"
           placeholder="规格：尺寸区间、材料方向、结构要点（非工程定版）"
         />
         <button
           type="button"
           onClick={create}
           disabled={busy || !brief.trim() || !specification.trim()}
-          className="self-start rounded-full border border-brand/40 px-4 py-2 text-xs font-semibold text-brand transition hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-60"
+          className="self-start rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-ink disabled:cursor-not-allowed disabled:opacity-60"
         >
           新建定义版本
         </button>
         {message ? (
           <p className={error ? 'text-xs text-red-600' : 'text-xs text-brand'}>{message}</p>
         ) : null}
+        </div>
+       </Collapsible>
       </div>
 
       <div className="mt-5 grid gap-3">

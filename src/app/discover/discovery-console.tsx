@@ -21,6 +21,8 @@ export function DiscoveryConsole({ brands }: { brands: Brand[] }) {
   const [streaming, setStreaming] = useState(false)
   const [newCount, setNewCount] = useState(0)
   const [preview, setPreview] = useState<Array<{ id: string; title: string; category: string | null; colorPalette: string[] }>>([])
+  const [showAllBrands, setShowAllBrands] = useState(false)
+  const BRAND_PREVIEW = 10
 
   const enabled = brands.filter((b) => b.enabled)
 
@@ -112,8 +114,8 @@ export function DiscoveryConsole({ brands }: { brands: Brand[] }) {
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="mr-1 font-mono text-[12px] text-ink-faint">搜索范围</span>
-          {brands.map((b) => (
+          <span className="mr-1 font-mono text-[12px] text-ink-faint">搜索范围 · {brands.length} 个来源</span>
+          {(showAllBrands ? brands : brands.slice(0, BRAND_PREVIEW)).map((b) => (
             <span
               key={b.id}
               className={
@@ -125,6 +127,15 @@ export function DiscoveryConsole({ brands }: { brands: Brand[] }) {
               {b.domain}
             </span>
           ))}
+          {brands.length > BRAND_PREVIEW ? (
+            <button
+              type="button"
+              onClick={() => setShowAllBrands((v) => !v)}
+              className="rounded-full border border-line-strong px-3 py-1 text-[12.5px] text-ink-dim transition hover:border-brand hover:text-brand"
+            >
+              {showAllBrands ? '收起' : `展开全部 ${brands.length} 个 ↓`}
+            </button>
+          ) : null}
           <Link href="/brands" className="rounded-full border border-dashed border-line-strong px-3 py-1 text-[12.5px] text-brand">
             + 配置品牌 / 域名
           </Link>
