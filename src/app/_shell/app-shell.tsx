@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { NotificationBell } from './notification-bell'
+import { CommandPalette } from './command-palette'
+import { SearchTrigger } from './search-trigger'
 
 export type NavKey =
   | 'discover' | 'crawl' | 'library' | 'boards'
@@ -121,14 +123,10 @@ export function AppShell({ active, children }: { active: NavKey; children: React
             <Link href="/" className="flex items-center gap-2 font-bold md:hidden">
               <span className="grid h-6 w-6 place-items-center rounded-md bg-brand text-white">🐾</span>
             </Link>
-            <Link href="/library" className="flex flex-1 items-center gap-2.5 rounded-xl border border-line-strong bg-sand-surface px-3.5 py-2.5 shadow-card">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-[17px] w-[17px] text-ink-faint">
-                <circle cx="11" cy="11" r="7" /><path d="m21 21-4-4" />
-              </svg>
-              <span className="text-sm text-ink-faint">搜索产品库,或用自然语言描述想找的方向…</span>
-            </Link>
+            <SearchTrigger />
             <NotificationBell />
           </div>
+          <CommandPalette />
           {children}
         </main>
       </div>
