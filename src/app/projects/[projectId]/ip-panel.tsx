@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { allowedRiskTransitions, type RiskStatus } from '@/modules/intellectual-property/domain/ip-risk'
+import { allowedRiskTransitions, riskNextStep, type RiskStatus } from '@/modules/intellectual-property/domain/ip-risk'
 
 interface Risk {
   id: string
@@ -136,19 +136,35 @@ export function IPPanel({ projectId, risks, clearances }: IPPanelProps) {
               </div>
             </div>
             <p className="mt-1 text-xs text-ink-dim">{r.description}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {allowedRiskTransitions(r.status).map((next) => (
-                <button
-                  key={next}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => call(`/api/ip-risks/${r.id}`, 'PATCH', { status: next }, `已流转到 ${statusLabels[next] ?? next}`)}
-                  className="rounded-full border border-line px-2.5 py-0.5 text-[11px] text-ink-dim transition hover:border-brand/40 disabled:opacity-60"
-                >
-                  → {statusLabels[next] ?? next}
-                </button>
-              ))}
-            </div>
+            {(() => {
+              const next = riskNextStep(r.status)
+              const others = allowedRiskTransitions(r.status).filter((t) => t !== next)
+              return (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {next ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => call(`/api/ip-risks/${r.id}`, 'PATCH', { status: next }, `已推进到 ${statusLabels[next] ?? next}`)}
+                      className="rounded-full bg-brand px-3.5 py-1 text-[11px] font-semibold text-white transition hover:bg-brand-ink disabled:opacity-60"
+                    >
+                      推进下一步：{statusLabels[next] ?? next} →
+                    </button>
+                  ) : null}
+                  {others.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => call(`/api/ip-risks/${r.id}`, 'PATCH', { status: t }, `已流转到 ${statusLabels[t] ?? t}`)}
+                      className="rounded-full border border-line-strong px-2.5 py-0.5 text-[11px] text-ink-dim transition hover:border-brand hover:text-brand disabled:opacity-60"
+                    >
+                      {statusLabels[t] ?? t}
+                    </button>
+                  ))}
+                </div>
+              )
+            })()}
           </div>
         ))}
         {risks.length === 0 ? <p className="text-xs text-ink-faint">暂无风险事项。</p> : null}

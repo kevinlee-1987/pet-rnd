@@ -204,7 +204,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           <section id="gate" className="mt-6 scroll-mt-28"><GatePanel projectId={project.id} items={gateItems} allowed={gate.allowed} openHighRisks={s ? s.openRiskLevels.filter((l) => l === 'ORANGE' || l === 'RED') : []} /></section>
         ) : null}
 
-        <section id="definition" className="mt-6 scroll-mt-28"><DefinitionPanel projectId={project.id} definitions={definitions} /></section>
+        <section id="definition" className="mt-6 scroll-mt-28"><DefinitionPanel projectId={project.id} definitions={definitions} seedBrief={project.conceptTitle ? `基于概念《${project.conceptTitle}》的「${project.name}」产品定义。开发目标：` : `「${project.name}」产品定义。开发目标：`} /></section>
         <section id="bom" className="mt-6 scroll-mt-28"><BomPanel projectId={project.id} boms={boms} /></section>
         <section id="quote" className="mt-6 scroll-mt-28">
           <QuotePanel

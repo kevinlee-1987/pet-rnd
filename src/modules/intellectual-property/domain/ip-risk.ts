@@ -44,6 +44,18 @@ export function allowedRiskTransitions(from: RiskStatus): readonly RiskStatus[] 
   return transitions[from]
 }
 
+/** 朝「已解决」推进的下一步(单跳),供 IP 面板「推进下一步」主按钮。已解决/终态返回 null。 */
+const HAPPY_NEXT: Partial<Record<RiskStatus, RiskStatus>> = {
+  OPEN: 'MITIGATING',
+  MITIGATING: 'CLEARED',
+  LEGAL_REVIEW: 'CLEARED',
+  ACCEPTED: 'CLEARED',
+  BLOCKED: 'MITIGATING',
+}
+export function riskNextStep(from: RiskStatus): RiskStatus | null {
+  return HAPPY_NEXT[from] ?? null
+}
+
 /** 严重度与可能性均须为 1–5 的整数。 */
 export function assertScoreInputs(severity: number, likelihood: number): void {
   const valid = (n: number) => Number.isInteger(n) && n >= 1 && n <= 5

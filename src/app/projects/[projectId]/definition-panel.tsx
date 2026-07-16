@@ -13,6 +13,8 @@ interface DefinitionVersion {
 interface DefinitionPanelProps {
   projectId: string
   definitions: DefinitionVersion[]
+  /** 首个版本的 brief 预填种子(来自项目/概念),减少空白页。 */
+  seedBrief?: string
 }
 
 const statusLabels: Record<string, string> = {
@@ -21,9 +23,10 @@ const statusLabels: Record<string, string> = {
   SUPERSEDED: '已被取代',
 }
 
-export function DefinitionPanel({ projectId, definitions }: DefinitionPanelProps) {
+export function DefinitionPanel({ projectId, definitions, seedBrief = '' }: DefinitionPanelProps) {
   const router = useRouter()
-  const [brief, setBrief] = useState('')
+  // 还没有任何定义版本时,用种子预填 brief(有历史版本则留空,避免重复模板)。
+  const [brief, setBrief] = useState(definitions.length === 0 ? seedBrief : '')
   const [specification, setSpecification] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
