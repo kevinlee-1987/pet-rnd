@@ -182,10 +182,15 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             </div>
             <span className="rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white">去处理 ↓</span>
           </a>
-        ) : gate?.allowed ? (
+        ) : gate?.allowed && !['PRODUCTION_READY', 'CLOSED', 'CANCELLED'].includes(project.status) ? (
           <div className="mt-5 flex items-center gap-3 rounded-2xl border border-brand/30 bg-brand-soft px-5 py-4">
             <span className="grid h-8 w-8 place-items-center rounded-full bg-brand text-sm text-white">✓</span>
             <p className="text-sm font-semibold text-brand">全部门禁已通过 · 可推进到「量产就绪」</p>
+          </div>
+        ) : project.status === 'PRODUCTION_READY' ? (
+          <div className="mt-5 flex items-center gap-3 rounded-2xl border border-brand/30 bg-brand-soft px-5 py-4">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-brand text-sm text-white">✓</span>
+            <p className="text-sm font-semibold text-brand">已达量产就绪 · 开发资料齐备</p>
           </div>
         ) : null}
 

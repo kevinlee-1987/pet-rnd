@@ -61,7 +61,8 @@ export function ProductCard({ product, selectable, selected, onToggle }: Product
     onToggle?.(product)
   }
 
-  const tags = [product.category, product.style, product.material].filter((t): t is string => !!t)
+  // 去重:归一后 style/material 可能都为「其他」,避免重复标签(及 React 重复 key)。
+  const tags = [...new Set([product.category, product.style, product.material].filter((t): t is string => !!t))]
 
   return (
     <Link
