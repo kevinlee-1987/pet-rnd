@@ -48,12 +48,14 @@ export default async function LibraryPage({
     const value = Array.isArray(raw) ? raw[0] : raw
     if (value) filters[key] = value
   }
+  const hiddenView = (Array.isArray(sp.hidden) ? sp.hidden[0] : sp.hidden) === 'true'
+  const hiddenMode = hiddenView ? 'hidden' : 'visible'
 
   const repo = new PrismaProductLibraryRepository(prisma)
   const [products, facets, total] = await Promise.all([
-    repo.query(context.tenantId, filters, 60),
-    repo.facets(context.tenantId, filters),
-    repo.totalCount(context.tenantId, filters),
+    repo.query(context.tenantId, filters, 60, 0, hiddenMode),
+    repo.facets(context.tenantId, filters, hiddenMode),
+    repo.totalCount(context.tenantId, filters, hiddenMode),
   ])
 
   const activeFilters = FILTER_KEYS.filter((k) => filters[k])
@@ -108,7 +110,7 @@ export default async function LibraryPage({
           {/* grid */}
           <div>
             {products.length > 0 ? (
-              <LibraryGrid initialProducts={products} total={total} filters={filters as Record<string, string>} />
+              <LibraryGrid initialProducts={products} total={total} filters={filters as Record<string, string>} hiddenView={hiddenView} />
             ) : (
               <div className="rounded-2xl border border-dashed border-line-strong p-12 text-center">
                 <p className="text-sm text-ink-dim">

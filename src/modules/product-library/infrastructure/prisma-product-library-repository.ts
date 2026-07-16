@@ -42,14 +42,14 @@ function analysisWhere(filters: LibraryFilters): Prisma.ProductAnalysisWhereInpu
 export class PrismaProductLibraryRepository implements ProductLibraryRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  private buildWhere(tenantId: string, filters: LibraryFilters): Prisma.SourceProductWhereInput {
+  private buildWhere(tenantId: string, filters: LibraryFilters, hidden: 'visible' | 'hidden' = 'visible'): Prisma.SourceProductWhereInput {
     const analysis = analysisWhere(filters)
-    return { tenantId, ...(analysis ? { analysis: { is: analysis } } : {}) }
+    return { tenantId, hidden: hidden === 'hidden', ...(analysis ? { analysis: { is: analysis } } : {}) }
   }
 
-  async query(tenantId: string, filters: LibraryFilters, limit: number, offset = 0): Promise<ProductCard[]> {
+  async query(tenantId: string, filters: LibraryFilters, limit: number, offset = 0, hidden: 'visible' | 'hidden' = 'visible'): Promise<ProductCard[]> {
     const products = await this.prisma.sourceProduct.findMany({
-      where: this.buildWhere(tenantId, filters),
+      where: this.buildWhere(tenantId, filters, hidden),
       // 加 id 次级排序保证分页确定性(lastSeenAt 可能相同)。
       orderBy: [{ lastSeenAt: 'desc' }, { id: 'desc' }],
       take: limit,
@@ -82,16 +82,38 @@ export class PrismaProductLibraryRepository implements ProductLibraryRepository 
     }))
   }
 
-  async totalCount(tenantId: string, filters: LibraryFilters): Promise<number> {
-    return this.prisma.sourceProduct.count({ where: this.buildWhere(tenantId, filters) })
+  async totalCount(tenantId: string, filters: LibraryFilters, hidden: 'visible' | 'hidden' = 'visible'): Promise<number> {
+    return this.prisma.sourceProduct.count({ where: this.buildWhere(tenantId, filters, hidden) })
   }
 
-  async facets(tenantId: string, filters: LibraryFilters): Promise<LibraryFacets> {
+  /** 隐藏/取消隐藏单个产品(噪音剔除,可逆)。 */
+  async setHidden(tenantId: string, productId: string, hidden: boolean): Promise<number> {
+    const res = await this.prisma.sourceProduct.updateMany({ where: { id: productId, tenantId }, data: { hidden } })
+    return res.count
+  }
+
+  /** 按当前筛选批量隐藏/取消隐藏(如把某品类整批隐藏)。
+   *  updateMany 不支持关系过滤,故先按关系过滤 findMany 取 id,再按 id 批量更新。 */
+  async setHiddenByFilters(tenantId: string, filters: LibraryFilters, hidden: boolean): Promise<number> {
+    const analysis = analysisWhere(filters)
+    const matching = await this.prisma.sourceProduct.findMany({
+      where: { tenantId, hidden: !hidden, ...(analysis ? { analysis: { is: analysis } } : {}) },
+      select: { id: true },
+    })
+    if (matching.length === 0) return 0
+    const res = await this.prisma.sourceProduct.updateMany({
+      where: { id: { in: matching.map((m) => m.id) }, tenantId },
+      data: { hidden },
+    })
+    return res.count
+  }
+
+  async facets(tenantId: string, filters: LibraryFilters, hidden: 'visible' | 'hidden' = 'visible'): Promise<LibraryFacets> {
     const dimension = async (field: FacetField): Promise<FacetCount[]> => {
       const rows = await this.prisma.productAnalysis.groupBy({
         by: [field],
-        // 联动:统计本维度时排除本维度自身筛选,应用其它维度的筛选。
-        where: { tenantId, [field]: { not: null }, ...analysisFilter(filters, field) },
+        // 联动:统计本维度时排除本维度自身筛选,应用其它维度的筛选;并排除隐藏产品。
+        where: { tenantId, [field]: { not: null }, sourceProduct: { hidden: hidden === 'hidden' }, ...analysisFilter(filters, field) },
         _count: { _all: true },
       })
       return rows

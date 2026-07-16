@@ -19,10 +19,12 @@ export function LibraryGrid({
   initialProducts,
   total,
   filters,
+  hiddenView = false,
 }: {
   initialProducts: CardProduct[]
   total: number
   filters: Record<string, string>
+  hiddenView?: boolean
 }) {
   const router = useRouter()
   const [query, setQuery] = useState('')
@@ -52,6 +54,7 @@ export function LibraryGrid({
       const params = new URLSearchParams(filters)
       params.set('offset', String(products.length))
       params.set('limit', String(PAGE_SIZE))
+      if (hiddenView) params.set('hidden', 'true')
       const res = await fetch(`/api/products?${params.toString()}`)
       const data = (await res.json()) as { ok: boolean; data?: { products: CardProduct[]; hasMore: boolean } }
       if (data.ok && data.data) {
@@ -68,7 +71,7 @@ export function LibraryGrid({
       loadingRef.current = false
       setLoading(false)
     }
-  }, [filters, products.length, reachedEnd])
+  }, [filters, products.length, reachedEnd, hiddenView])
 
   // 用窗口滚动监听「接近底部」触发,不依赖 masonry columns 布局下会错位的哨兵。
   useEffect(() => {
@@ -129,6 +132,33 @@ export function LibraryGrid({
     }
   }
 
+  // 隐藏/恢复单个:直接从当前视图移除。
+  function onHidden(id: string) {
+    setProducts((prev) => prev.filter((p) => p.id !== id))
+  }
+
+  const activeFilterCount = Object.keys(filters).length
+
+  // 按当前筛选批量隐藏/恢复。
+  async function bulkHide() {
+    if (!hiddenView && activeFilterCount === 0) return
+    const verb = hiddenView ? '恢复' : '隐藏'
+    if (!window.confirm(`确定${verb}当前筛选条件下的全部产品？（可逆）`)) return
+    try {
+      const res = await fetch('/api/products/hide-bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filters, hidden: !hiddenView }),
+      })
+      const d = (await res.json()) as { ok: boolean; data?: { count: number } }
+      if (res.ok && d.ok) {
+        setToast(`已${verb} ${d.data?.count ?? 0} 款`)
+        router.refresh()
+        setTimeout(() => setToast(''), 3000)
+      }
+    } catch { /* ignore */ }
+  }
+
   return (
     <div>
       {/* toolbar */}
@@ -157,6 +187,22 @@ export function LibraryGrid({
         >
           {selectMode ? '退出多选' : '多选收藏'}
         </button>
+        {/* 按当前筛选批量隐藏/恢复(去噪音) */}
+        {(hiddenView || activeFilterCount > 0) ? (
+          <button
+            type="button"
+            onClick={bulkHide}
+            className={'rounded-xl border px-3.5 py-2 text-sm font-medium transition ' + (hiddenView ? 'border-brand bg-brand-soft text-brand' : 'border-line-strong bg-sand-surface text-ink-dim hover:border-[#c5372c] hover:text-[#c5372c]')}
+          >
+            {hiddenView ? '恢复筛选结果' : '隐藏筛选结果'}
+          </button>
+        ) : null}
+        <a
+          href={hiddenView ? '/library' : '/library?hidden=true'}
+          className="rounded-xl border border-line-strong bg-sand-surface px-3.5 py-2 text-sm font-medium text-ink-dim transition hover:border-brand hover:text-brand"
+        >
+          {hiddenView ? '← 返回产品库' : '查看已隐藏'}
+        </a>
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -185,6 +231,8 @@ export function LibraryGrid({
               selectable={selectMode}
               selected={selected.has(product.id)}
               onToggle={toggle}
+              hiddenView={hiddenView}
+              onHidden={onHidden}
             />
           ))}
         </div>

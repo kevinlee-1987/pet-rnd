@@ -65,12 +65,18 @@ export interface ProductDetail {
   } | null
 }
 
+export type HiddenMode = 'visible' | 'hidden'
+
 export interface ProductLibraryRepository {
-  query(tenantId: string, filters: LibraryFilters, limit: number, offset?: number): Promise<ProductCard[]>
+  query(tenantId: string, filters: LibraryFilters, limit: number, offset?: number, hidden?: HiddenMode): Promise<ProductCard[]>
   /** 各维度计数随已选筛选联动:统计某维度时排除该维度自身的筛选(可继续在本维度内切换)。 */
-  facets(tenantId: string, filters: LibraryFilters): Promise<LibraryFacets>
+  facets(tenantId: string, filters: LibraryFilters, hidden?: HiddenMode): Promise<LibraryFacets>
   getDetail(tenantId: string, productId: string): Promise<ProductDetail | null>
-  totalCount(tenantId: string, filters: LibraryFilters): Promise<number>
+  totalCount(tenantId: string, filters: LibraryFilters, hidden?: HiddenMode): Promise<number>
+  /** 隐藏/取消隐藏单个产品。 */
+  setHidden(tenantId: string, productId: string, hidden: boolean): Promise<number>
+  /** 按当前筛选批量隐藏/取消隐藏。 */
+  setHiddenByFilters(tenantId: string, filters: LibraryFilters, hidden: boolean): Promise<number>
   /** 按属性相似返回与该产品最相似的若干产品(已解析、排除自身)。 */
   findSimilar(tenantId: string, productId: string, limit: number): Promise<ProductCard[]>
 }

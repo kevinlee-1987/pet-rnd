@@ -29,13 +29,34 @@ interface ProductCardProps {
   selectable?: boolean
   selected?: boolean
   onToggle?: (product: CardProduct) => void
+  /** true = 当前在「已隐藏」视图,按钮为「恢复」;否则为「隐藏」。 */
+  hiddenView?: boolean
+  onHidden?: (id: string) => void
 }
 
-export function ProductCard({ product, selectable, selected, onToggle }: ProductCardProps) {
+export function ProductCard({ product, selectable, selected, onToggle, hiddenView, onHidden }: ProductCardProps) {
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [imgError, setImgError] = useState(false)
+  const [hiding, setHiding] = useState(false)
   const showImage = Boolean(product.imageUrl) && !imgError
+
+  async function toggleHidden(e: React.MouseEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    if (hiding) return
+    setHiding(true)
+    try {
+      const res = await fetch(`/api/products/${product.id}/hide`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hidden: !hiddenView }),
+      })
+      if (res.ok) onHidden?.(product.id)
+    } finally {
+      setHiding(false)
+    }
+  }
 
   async function save(e: React.MouseEvent) {
     e.preventDefault()
@@ -119,6 +140,20 @@ export function ProductCard({ product, selectable, selected, onToggle }: Product
             {product.priceTier}
           </span>
         ) : null}
+
+        <button
+          type="button"
+          onClick={toggleHidden}
+          title={hiddenView ? '恢复到产品库' : '隐藏此产品（噪音剔除，可恢复）'}
+          className={
+            'absolute bottom-2.5 right-2.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-card transition ' +
+            (hiddenView
+              ? 'border-brand bg-brand text-white'
+              : 'border-line-strong bg-sand-surface/90 text-ink-dim opacity-0 backdrop-blur hover:border-[#c5372c] hover:text-[#c5372c] group-hover:opacity-100')
+          }
+        >
+          {hiding ? '…' : hiddenView ? '↩ 恢复' : '隐藏'}
+        </button>
       </div>
 
       <div className="px-3.5 pb-3.5 pt-3">

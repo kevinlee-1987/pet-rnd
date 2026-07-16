@@ -198,6 +198,7 @@ model SourceProduct {
   brandId      String
   externalId   String
   canonicalUrl String
+  hidden       Boolean  @default(false)
   firstSeenAt  DateTime @default(now())
   lastSeenAt   DateTime @default(now())
   brand        Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)

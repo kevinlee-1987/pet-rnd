@@ -33,12 +33,13 @@ export async function GET(request: Request) {
     const filters = readFilters(url)
     const limit = readInt(url, 'limit', 60, 120)
     const offset = readInt(url, 'offset', 0, 1_000_000)
+    const hidden = url.searchParams.get('hidden') === 'true' ? 'hidden' : 'visible'
     const repo = new PrismaProductLibraryRepository(prisma)
     // offset>0 是「加载更多」翻页,不必重算 facets/total(首屏已给)。
     const [products, facets, total] = await Promise.all([
-      repo.query(context.tenantId, filters, limit, offset),
-      offset === 0 ? repo.facets(context.tenantId, filters) : Promise.resolve(null),
-      offset === 0 ? repo.totalCount(context.tenantId, filters) : Promise.resolve(null),
+      repo.query(context.tenantId, filters, limit, offset, hidden),
+      offset === 0 ? repo.facets(context.tenantId, filters, hidden) : Promise.resolve(null),
+      offset === 0 ? repo.totalCount(context.tenantId, filters, hidden) : Promise.resolve(null),
     ])
     return ok({ tenantId: context.tenantId, total, filters, facets, products, limit, offset, hasMore: products.length === limit })
   } catch (error) {
