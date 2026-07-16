@@ -1,5 +1,6 @@
 import { prisma } from '@/infrastructure/prisma/client'
 import { PrismaAuditQuery } from '@/infrastructure/audit/prisma-audit-query'
+import { PrismaAiCallLogQuery } from '@/infrastructure/ai/prisma-ai-call-log-query'
 import type { AuditLogFilter } from '@/infrastructure/audit/audit-query'
 import { hasCapability } from '@/modules/identity/domain/capability'
 import { tryGetPageAuthContext } from '../api/_shared/auth'
@@ -56,9 +57,10 @@ export default async function AuditPage({
   }
 
   const query = new PrismaAuditQuery(prisma)
-  const [events, actions] = await Promise.all([
+  const [events, actions, aiUsage] = await Promise.all([
     query.list(context.tenantId, filter),
     query.distinctActions(context.tenantId),
+    new PrismaAiCallLogQuery(prisma).summarize(context.tenantId, 30),
   ])
 
   return (
@@ -72,6 +74,55 @@ export default async function AuditPage({
             <span className="mx-1 font-mono text-brand">audit.read</span> 角色可见。
           </p>
         </div>
+
+        {/* AI 调用与成本看板(近 30 天) */}
+        <section className="mb-6 rounded-2xl border border-line bg-sand-surface p-5 shadow-card">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-base font-semibold">AI 调用与成本 · 近 {aiUsage.windowDays} 天</h2>
+            <span className="font-mono text-[11px] text-ink-faint">数据来自 AiCallLog</span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-line bg-sand-s2 px-4 py-3">
+              <p className="text-[11px] text-ink-faint">总调用</p>
+              <p className="mt-0.5 text-xl font-semibold text-ink">{aiUsage.totalCalls}</p>
+            </div>
+            <div className="rounded-xl border border-line bg-sand-s2 px-4 py-3">
+              <p className="text-[11px] text-ink-faint">估算成本</p>
+              <p className="mt-0.5 text-xl font-semibold text-ink">{aiUsage.currency} {aiUsage.totalCost.toFixed(4)}</p>
+            </div>
+            <div className="rounded-xl border border-line bg-sand-s2 px-4 py-3">
+              <p className="text-[11px] text-ink-faint">能力数</p>
+              <p className="mt-0.5 text-xl font-semibold text-ink">{aiUsage.byCapability.length}</p>
+            </div>
+            <div className="rounded-xl border border-line bg-sand-s2 px-4 py-3">
+              <p className="text-[11px] text-ink-faint">厂商数</p>
+              <p className="mt-0.5 text-xl font-semibold text-ink">{aiUsage.byProvider.length}</p>
+            </div>
+          </div>
+          {aiUsage.totalCalls > 0 ? (
+            <div className="mt-4 grid gap-4 md:grid-cols-3">
+              {[
+                { title: '按能力', rows: aiUsage.byCapability },
+                { title: '按厂商', rows: aiUsage.byProvider },
+                { title: '按模型 (Top 8)', rows: aiUsage.byModel },
+              ].map((g) => (
+                <div key={g.title}>
+                  <p className="mb-1.5 font-mono text-[11px] uppercase tracking-wide text-ink-faint">{g.title}</p>
+                  <ul className="grid gap-1">
+                    {g.rows.map((r) => (
+                      <li key={r.key} className="flex items-center justify-between gap-2 rounded-lg bg-sand-s2 px-2.5 py-1.5 text-[12.5px]">
+                        <span className="truncate font-mono text-ink-dim">{r.key}</span>
+                        <span className="shrink-0 text-ink-faint">{r.calls} 次{r.cost > 0 ? ` · ${r.cost.toFixed(4)}` : ''}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-[13px] text-ink-faint">近 {aiUsage.windowDays} 天暂无 AI 调用记录（触发视觉解析/概念生图/3D 后自动累计）。</p>
+          )}
+        </section>
 
         <form method="get" className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-sand-surface p-4 shadow-card">
           <label className="flex flex-col gap-1 text-xs text-ink-dim">
