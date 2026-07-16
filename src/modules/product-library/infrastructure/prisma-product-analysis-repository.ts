@@ -3,6 +3,7 @@ import type {
   ProductAnalysisRepository,
   ProductAnalysisResult,
 } from '../domain/product-analysis'
+import { normalizeFacets } from '../domain/facet-normalize'
 
 export class PrismaProductAnalysisRepository implements ProductAnalysisRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -41,13 +42,15 @@ export class PrismaProductAnalysisRepository implements ProductAnalysisRepositor
     sourceProductId: string,
     result: ProductAnalysisResult,
   ): Promise<{ analysisId: string }> {
+    // 归一发散维度(material/style/audience)到标准桶,保持左侧筛选整洁。
+    const norm = normalizeFacets(result)
     const data = {
       status: 'READY' as const,
       category: result.category,
-      style: result.style,
+      style: norm.style,
       priceTier: result.priceTier,
-      audience: result.audience,
-      material: result.material,
+      audience: norm.audience,
+      material: norm.material,
       structure: result.structure,
       functionDesign: result.functionDesign,
       sellingPoint: result.sellingPoint,
