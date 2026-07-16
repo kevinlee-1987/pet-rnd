@@ -55,6 +55,8 @@ export function CommandPalette() {
   }, [])
 
   useEffect(() => {
+    // 打开/关闭时重置面板状态,属外部(快捷键/点击)触发的同步,非渲染派生。
+    /* eslint-disable react-hooks/set-state-in-effect */
     if (open) {
       setActive(0)
       setTimeout(() => inputRef.current?.focus(), 20)
@@ -62,11 +64,13 @@ export function CommandPalette() {
       setQ('')
       setHits([])
     }
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [open])
 
   // 防抖搜索。
   useEffect(() => {
     const term = q.trim()
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!term) { setHits([]); return }
     const t = setTimeout(async () => {
       try {
