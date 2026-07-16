@@ -23,6 +23,9 @@ export function CrawlManager() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [undo, setUndo] = useState<{ id: string; domain: string } | null>(null)
+  const [showBin, setShowBin] = useState(false)
+  const [binTasks, setBinTasks] = useState<Task[]>([])
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const load = useCallback(async () => {
@@ -63,15 +66,35 @@ export function CrawlManager() {
     }
   }
 
+  const loadBin = useCallback(async () => {
+    try {
+      const r = await fetch('/api/crawl/tasks?deleted=true')
+      const d = (await r.json()) as { ok: boolean; data?: { tasks: Task[] } }
+      if (d.ok && d.data) setBinTasks(d.data.tasks)
+    } catch { /* ignore */ }
+  }, [])
+
   async function remove(id: string, domain: string) {
-    if (!window.confirm(`删除任务 ${domain}？（仅移除任务记录,不影响已入库产品）`)) return
-    // 乐观移除,失败再回滚拉取。
+    // 软删:乐观移除 + 提供撤销(不再弹确认,删错可一键撤回)。
     setTasks((prev) => prev.filter((t) => t.id !== id))
+    setUndo({ id, domain })
+    setTimeout(() => setUndo((u) => (u?.id === id ? null : u)), 8000)
     try {
       const r = await fetch(`/api/crawl/tasks/${id}`, { method: 'DELETE' })
       if (!r.ok) throw new Error()
+      if (showBin) void loadBin()
     } catch {
       await load()
+    }
+  }
+
+  async function restore(id: string) {
+    try {
+      const r = await fetch(`/api/crawl/tasks/${id}/restore`, { method: 'POST' })
+      if (!r.ok) throw new Error()
+    } finally {
+      setUndo((u) => (u?.id === id ? null : u))
+      await Promise.all([load(), showBin ? loadBin() : Promise.resolve()])
     }
   }
 
@@ -118,7 +141,34 @@ export function CrawlManager() {
           <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-brand">完成 {counts.done}</span>
           {counts.failed > 0 ? <span className="rounded-full bg-[#fef0ef] px-2.5 py-0.5 text-[#c5372c]">失败 {counts.failed}</span> : null}
           {totalProducts > 0 ? <span className="ml-auto text-ink-faint">累计入库 <b className="text-brand">{totalProducts}</b> 款</span> : null}
+          <button
+            type="button"
+            onClick={() => { const n = !showBin; setShowBin(n); if (n) void loadBin() }}
+            className={'rounded-full border px-2.5 py-0.5 text-[12px] transition ' + (showBin ? 'border-brand bg-brand-soft text-brand' : 'border-line-strong text-ink-dim hover:border-brand hover:text-brand') + (totalProducts > 0 ? '' : ' ml-auto')}
+          >
+            {showBin ? '← 返回任务' : '回收站'}
+          </button>
         </div>
+
+        {undo ? (
+          <div className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-[13px] text-amber-800">
+            <span>已删除 <span className="font-mono">{undo.domain}</span></span>
+            <button type="button" onClick={() => restore(undo.id)} className="rounded-full bg-amber-600 px-3 py-1 text-[12px] font-semibold text-white hover:bg-amber-700">撤销</button>
+          </div>
+        ) : null}
+
+        {showBin ? (
+          <div className="grid gap-1.5">
+            {binTasks.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-line-strong p-8 text-center text-sm text-ink-dim">回收站是空的。</div>
+            ) : binTasks.map((t) => (
+              <div key={t.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-sand-s2 px-3.5 py-2.5">
+                <span className="truncate font-mono text-sm text-ink-dim">{t.domain}</span>
+                <button type="button" onClick={() => restore(t.id)} className="shrink-0 rounded-full border border-line-strong px-3 py-1 text-[11px] font-semibold text-ink-dim hover:border-brand hover:text-brand">恢复</button>
+              </div>
+            ))}
+          </div>
+        ) : (
         <div className="grid gap-1.5">
           {tasks.map((t) => (
             <div key={t.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-sand-surface px-3.5 py-2.5 shadow-card">
@@ -146,6 +196,7 @@ export function CrawlManager() {
             </div>
           ) : null}
         </div>
+        )}
       </section>
     </div>
   )

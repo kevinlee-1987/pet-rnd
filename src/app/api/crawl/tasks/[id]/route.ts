@@ -41,15 +41,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   }
 }
 
-/** 删除脏任务(死域名/重复域名)。会话鉴权 + source.manage,只删本租户的。 */
+/** 软删脏任务(死域名/重复域名)→ 进回收站,可恢复。会话鉴权 + source.manage,只删本租户的。 */
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   try {
     const context = await getServerAuthContext(request)
     assertAuthorized(context, 'source.manage')
     const { id } = await params
-    const deleted = await prisma.crawlTask.deleteMany({ where: { id, tenantId: context.tenantId } })
-    if (deleted.count === 0) return failFromError(new Error('任务不存在'), 'CRAWL_TASK_NOT_FOUND', '任务不存在', 404)
-    return ok({ deleted: deleted.count })
+    const updated = await prisma.crawlTask.updateMany({
+      where: { id, tenantId: context.tenantId, deletedAt: null },
+      data: { deletedAt: new Date() },
+    })
+    if (updated.count === 0) return failFromError(new Error('任务不存在'), 'CRAWL_TASK_NOT_FOUND', '任务不存在', 404)
+    return ok({ deleted: updated.count })
   } catch (error) {
     return failFromError(error, 'CRAWL_TASK_DELETE_FAILED', '任务删除失败', 400)
   }

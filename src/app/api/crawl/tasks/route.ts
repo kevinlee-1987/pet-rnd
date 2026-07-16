@@ -15,12 +15,14 @@ function parseDomains(text: unknown): string[] {
 export async function GET(request: Request) {
   try {
     const context = await getServerAuthContext(request)
+    // ?deleted=true 只看回收站;默认排除软删。
+    const showDeleted = new URL(request.url).searchParams.get('deleted') === 'true'
     const tasks = await prisma.crawlTask.findMany({
-      where: { tenantId: context.tenantId },
+      where: { tenantId: context.tenantId, deletedAt: showDeleted ? { not: null } : null },
       orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
       select: { id: true, domain: true, status: true, productCount: true, message: true, updatedAt: true },
     })
-    return ok({ tasks: tasks.map((t) => ({ ...t, updatedAt: t.updatedAt.toISOString() })) })
+    return ok({ tasks: tasks.map((t) => ({ ...t, updatedAt: t.updatedAt.toISOString() })), deleted: showDeleted })
   } catch (error) {
     return failFromError(error, 'CRAWL_TASKS_READ_FAILED', '抓取任务读取失败')
   }
@@ -51,8 +53,10 @@ export async function POST(request: Request) {
       if (!existing) {
         await prisma.crawlTask.create({ data: { tenantId: context.tenantId, domain } })
         created += 1
-      } else if (existing.status === 'done' || existing.status === 'failed') {
-        await prisma.crawlTask.update({ where: { id: existing.id }, data: { status: 'pending', message: null, productCount: 0 } })
+      } else if (existing.deletedAt || existing.status === 'done' || existing.status === 'failed') {
+        // 重新粘贴:软删的一并恢复,done/failed 重置为待抓。
+        await prisma.crawlTask.update({ where: { id: existing.id }, data: { status: 'pending', message: null, productCount: 0, deletedAt: null } })
+        if (existing.deletedAt) created += 1
       }
     }
     return ok({ parsed: domains.length, created, skippedCrawled }, { status: 201 })
