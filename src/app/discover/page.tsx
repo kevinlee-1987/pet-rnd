@@ -3,6 +3,7 @@ import { tryGetPageAuthContext } from '../api/_shared/auth'
 import { SignInNotice } from '../_shared/sign-in-notice'
 import { AppShell } from '../_shell/app-shell'
 import { DiscoveryConsole } from './discovery-console'
+import { OnboardingChecklist, type OnboardingStep } from './onboarding-checklist'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,11 +11,27 @@ export default async function DiscoverPage() {
   const context = await tryGetPageAuthContext()
   if (!context) return <SignInNotice />
 
-  const brands = await prisma.brand.findMany({
-    where: { tenantId: context.tenantId },
-    orderBy: { createdAt: 'desc' },
-    select: { id: true, name: true, domain: true, enabled: true },
-  })
+  const tenantId = context.tenantId
+  const [brands, productCount, inspirationCount, opportunityCount, conceptCount, projectCount] = await Promise.all([
+    prisma.brand.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, name: true, domain: true, enabled: true },
+    }),
+    prisma.sourceProduct.count({ where: { tenantId } }),
+    prisma.inspirationItem.count({ where: { tenantId } }),
+    prisma.opportunity.count({ where: { tenantId } }),
+    prisma.productConcept.count({ where: { tenantId } }),
+    prisma.developmentProject.count({ where: { tenantId } }),
+  ])
+
+  const onboarding: OnboardingStep[] = [
+    { key: 'discover', label: '发现产品', hint: '抓取品牌官网/电商,汇入产品库', href: '/library', cta: '去产品库', done: productCount > 0 },
+    { key: 'inspire', label: '收藏灵感', hint: '把喜欢的产品收进灵感板', href: '/library', cta: '去收藏', done: inspirationCount > 0 },
+    { key: 'opportunity', label: '提炼机会', hint: '从灵感组合出开发方向', href: '/opportunities', cta: '建机会', done: opportunityCount > 0 },
+    { key: 'concept', label: '设计概念', hint: '从机会生成概念与 AI 图', href: '/concepts', cta: '建概念', done: conceptCount > 0 },
+    { key: 'project', label: '开发项目', hint: '概念转项目,走到量产门禁', href: '/projects', cta: '建项目', done: projectCount > 0 },
+  ]
 
   return (
     <AppShell active="discover">
@@ -26,6 +43,7 @@ export default async function DiscoverPage() {
             描述你想找的产品方向,系统在你配置的品牌官网、电商店铺里发现产品与图片,并自动做 AI 视觉解析,汇入全球产品库。
           </p>
         </div>
+        <OnboardingChecklist steps={onboarding} />
         <DiscoveryConsole brands={brands} />
       </div>
     </AppShell>

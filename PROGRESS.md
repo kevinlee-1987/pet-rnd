@@ -353,4 +353,13 @@
 5. **站内通知 + 铃铛 + 项目指派**(beb35ea):Notification 模型+迁移,sink/query,`/api/notifications`(列/未读/已读)+`/api/members`+`/api/projects/[id]/assign`。生成点:概念图完成→通知触发人、指派→通知成员。AppShell 铃铛(未读徽标+下拉,20s 轮询)+项目详情指派控件。补齐「流程走完没人知道」。
 
 验证:每项 typecheck/lint 绿、实机端到端跑通;收尾 `npm run test` 195 例、`npm run build` 通过。
-未做(更大、需决策):真语义/视觉搜索(需 embedding 模型)、趋势/热度信号(需数据源)、真实身份+成员管理 UI(需 OIDC/SSO 选型)、供应商自助报价门户、全局搜索、导出报表。
+## 2026-07-16(续)— 产品成熟度优化(第二批,无需外部决策的 4 项)
+
+1. **全局搜索命令面板 Cmd/Ctrl+K**:`/api/search` 跨产品/机会/概念/项目;CommandPalette(防抖+分组+键盘导航+快捷跳转),顶栏 SearchTrigger 触发。
+2. **CSV 导出**:`_shared/csv.ts`(转义+UTF-8 BOM);`/api/products/export`(尊重筛选,上限 5000)、`/api/audit-events/export`(audit.read);库页/审计页导出按钮。PDF 走浏览器打印。
+3. **卡片评论**:`Comment` 模型+迁移;`/api/comments` GET/POST(白名单 entityType);CommentThread 组件接入项目/机会/概念详情。
+4. **onboarding 上手引导**:discover 页按真实数据(产品/灵感/机会/概念/项目 计数)勾进度的 5 步清单,可关闭,全完成自动隐藏。
+
+验证:每项 typecheck/lint 绿、实机端到端跑通(搜 dog 出真实产品/CSV 导出 4995 行/评论作者名解析/引导按数据勾选);`npm run test` 195 例、`npm run build` 通过。
+
+仍未做(更大、需决策):真语义/视觉搜索(需 embedding 模型)、趋势/热度信号(需数据源)、真实身份+成员管理 UI(需 OIDC/SSO 选型)、供应商自助报价门户。
