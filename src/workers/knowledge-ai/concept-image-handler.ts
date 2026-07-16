@@ -4,6 +4,7 @@ import type { DesignAiProvider } from '@/modules/knowledge-ai/domain/provider'
 import type { ConceptImagePayload } from '@/modules/knowledge-ai/application/enqueue-concept-image'
 import type { AiCallLogSink } from '@/modules/ai-providers/domain/ai-call-log'
 import { splitProviderModel } from '@/modules/ai-providers/domain/ai-call-log'
+import type { NotificationSink } from '@/modules/notifications/domain/notification'
 import type { JobHandler, WorkerJob } from '../job-handler'
 
 export interface ConceptImageHandlerDependencies {
@@ -12,6 +13,7 @@ export interface ConceptImageHandlerDependencies {
   resolveProvider: (tenantId: string) => Promise<DesignAiProvider>
   auditSink?: AuditSink
   aiCallLog?: AiCallLogSink
+  notifications?: NotificationSink
 }
 
 function parsePayload(payload: Readonly<Record<string, unknown>>): ConceptImagePayload {
@@ -89,6 +91,20 @@ export class ConceptImageHandler implements JobHandler {
       metadata: { generated: assetIds.length, assetIds, promptVersion: payload.promptVersion },
       occurredAt: new Date(),
     })
+
+    // 通知触发人:异步生图完成。
+    if (payload.actorId) {
+      await this.dependencies.notifications?.notify({
+        tenantId,
+        userId: payload.actorId,
+        type: 'concept-image.ready',
+        title: `概念图已生成（${assetIds.length} 张）`,
+        body: '你触发的 AI 概念图已完成,点开查看。',
+        entityType: 'ConceptVersion',
+        entityId: payload.conceptVersionId,
+        link: '/concepts',
+      })
+    }
 
     return { conceptVersionId: payload.conceptVersionId, generated: assetIds.length }
   }

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { NotificationBell } from './notification-bell'
 
 export type NavKey =
   | 'discover' | 'crawl' | 'library' | 'boards'
@@ -126,6 +127,7 @@ export function AppShell({ active, children }: { active: NavKey; children: React
               </svg>
               <span className="text-sm text-ink-faint">搜索产品库,或用自然语言描述想找的方向…</span>
             </Link>
+            <NotificationBell />
           </div>
           {children}
         </main>

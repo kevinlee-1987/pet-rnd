@@ -21,6 +21,7 @@ import { QuotePanel } from './quote-panel'
 import { SamplePanel } from './sample-panel'
 import { IPPanel } from './ip-panel'
 import { AttachmentPanel } from './attachment-panel'
+import { AssignControl } from './assign-control'
 import { projectStatusLabels } from '../project-status-labels'
 
 export const dynamic = 'force-dynamic'
@@ -159,6 +160,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             gateAllowed={gate ? gate.allowed : undefined}
             gateBlocking={gateItems.filter((i) => !i.ok).length}
           />
+          <AssignControl projectId={project.id} />
         </section>
 
         {gate ? (

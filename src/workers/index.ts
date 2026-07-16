@@ -18,6 +18,7 @@ import { createTenantImageResolver } from '@/modules/ai-providers/application/re
 import { createTenant3DResolver } from '@/modules/ai-providers/application/resolve-3d-provider'
 import { createObjectStorage } from '@/infrastructure/storage/create-object-storage'
 import { PrismaAiCallLogSink } from '@/infrastructure/ai/prisma-ai-call-log-sink'
+import { PrismaNotificationSink } from '@/infrastructure/notifications/prisma-notification-sink'
 import { WorkerJobRouter } from './job-router'
 import { createSourceHandlers } from './source/source-handlers'
 import { Visual3DGenerateHandler } from './visual-3d/visual-3d-handlers'
@@ -67,6 +68,7 @@ const conceptImageHandler = new ConceptImageHandler({
   resolveProvider: createTenantImageResolver(new PrismaAiProviderRepository(prisma), objectStorage),
   auditSink: new PrismaAuditSink(prisma),
   aiCallLog,
+  notifications: new PrismaNotificationSink(prisma),
 })
 const productAnalysisHandler = new ProductAnalysisHandler({
   analysis: new PrismaProductAnalysisRepository(prisma),

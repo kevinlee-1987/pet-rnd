@@ -100,6 +100,25 @@ model Tenant {
   aiProviders AiProviderConfig[]
   aiBindings  AiCapabilityBinding[]
   crawlTasks  CrawlTask[]
+  notifications Notification[]
+}
+
+// 站内通知。关键事件(状态流转/门禁/AI 完成/指派)推给相关成员。
+model Notification {
+  id         String    @id @default(cuid())
+  tenantId   String
+  userId     String
+  type       String
+  title      String
+  body       String?
+  entityType String?
+  entityId   String?
+  link       String?
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  @@index([tenantId, userId, readAt])
+  @@index([tenantId, userId, createdAt])
 }
 
 // 批量抓取任务:用户粘贴域名 → 拆成任务 → 浏览器扩展轮询领取、逐站抓取入库、回写状态。
