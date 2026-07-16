@@ -3,7 +3,7 @@ import { auditEventFromContext } from '@/infrastructure/audit/audit-event'
 import type { AuthContext } from '@/modules/identity/domain/auth-context'
 import { assertAuthorized } from '@/modules/identity/domain/auth-context'
 import type { ConceptRepository, ConceptVersionContent } from '../domain/concept'
-import { assertConceptTransition, type ConceptStatus } from '../domain/concept-state'
+import { assertConceptTransition, conceptHappyPath, type ConceptStatus } from '../domain/concept-state'
 
 export interface CreateConceptRequest {
   opportunityId: string
@@ -96,5 +96,17 @@ export class ConceptService {
         metadata: { fromStatus: current, toStatus },
       }),
     )
+  }
+
+  /** 沿 happy-path 一键推进到目标态(逐步 changeStatus,每步过状态机+审计)。 */
+  async advanceTo(context: AuthContext, conceptId: string, target: ConceptStatus): Promise<void> {
+    assertAuthorized(context, 'concept.generate')
+    const current = await this.concepts.getStatus(context.tenantId, conceptId)
+    if (!current) throw new Error('概念不存在或不属于当前租户')
+    const path = conceptHappyPath(current, target)
+    if (path.length === 0) throw new Error(`无法从 ${current} 一键推进到 ${target}`)
+    for (const next of path) {
+      await this.changeStatus(context, conceptId, next)
+    }
   }
 }

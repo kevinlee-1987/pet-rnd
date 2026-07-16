@@ -76,6 +76,8 @@ export default async function ConceptDetailPage({ params }: { params: Promise<{ 
           <ConceptEditor
             conceptId={concept.id}
             currentStatus={statusLabels[concept.status] ?? concept.status}
+            canFastApprove={['DRAFT', 'EVALUATING'].includes(concept.status)}
+            isApproved={concept.status === 'APPROVED'}
             allowedTransitions={allowedTransitions}
           />
         </section>

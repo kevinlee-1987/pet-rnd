@@ -36,3 +36,14 @@ export function assertOpportunityTransition(from: OpportunityStatus, to: Opportu
 export function allowedOpportunityTransitions(from: OpportunityStatus): readonly OpportunityStatus[] {
   return transitions[from]
 }
+
+/** happy-path 主链:批准前的常规推进顺序(旁路 REJECTED/ON_HOLD 不在内)。 */
+const HAPPY_PATH: readonly OpportunityStatus[] = ['DRAFT', 'RESEARCHING', 'READY_FOR_REVIEW', 'APPROVED']
+
+/** 从 from 沿 happy-path 到 to 的中间态序列(含 to);不可达返回 []。供「一键推进」用。 */
+export function opportunityHappyPath(from: OpportunityStatus, to: OpportunityStatus): OpportunityStatus[] {
+  const fi = HAPPY_PATH.indexOf(from)
+  const ti = HAPPY_PATH.indexOf(to)
+  if (fi < 0 || ti < 0 || ti <= fi) return []
+  return HAPPY_PATH.slice(fi + 1, ti + 1)
+}

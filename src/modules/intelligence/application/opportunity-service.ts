@@ -3,7 +3,7 @@ import { auditEventFromContext } from '@/infrastructure/audit/audit-event'
 import type { AuthContext } from '@/modules/identity/domain/auth-context'
 import { assertAuthorized } from '@/modules/identity/domain/auth-context'
 import type { CreateOpportunityInput, OpportunityRepository } from '../domain/opportunity'
-import { assertOpportunityTransition, type OpportunityStatus } from '../domain/opportunity-state'
+import { assertOpportunityTransition, opportunityHappyPath, type OpportunityStatus } from '../domain/opportunity-state'
 
 export interface CreateOpportunityRequest {
   title: string
@@ -79,6 +79,18 @@ export class OpportunityService {
         metadata: { fromStatus: current, toStatus },
       }),
     )
+  }
+
+  /** 沿 happy-path 一键推进到目标态(逐步 changeStatus,每步都过状态机+审计)。减少逐态点击的仪式。 */
+  async advanceTo(context: AuthContext, opportunityId: string, target: OpportunityStatus): Promise<void> {
+    assertAuthorized(context, 'opportunity.write')
+    const current = await this.opportunities.getStatus(context.tenantId, opportunityId)
+    if (!current) throw new Error('机会不存在或不属于当前租户')
+    const path = opportunityHappyPath(current, target)
+    if (path.length === 0) throw new Error(`无法从 ${current} 一键推进到 ${target}`)
+    for (const next of path) {
+      await this.changeStatus(context, opportunityId, next)
+    }
   }
 
   async setScore(context: AuthContext, opportunityId: string, score: number): Promise<void> {

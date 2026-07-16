@@ -61,6 +61,8 @@ export default async function OpportunityDetailPage({
           <OpportunityEditor
             opportunityId={opportunity.id}
             currentStatus={statusLabels[opportunity.status] ?? opportunity.status}
+            canFastApprove={['DRAFT', 'RESEARCHING', 'READY_FOR_REVIEW'].includes(opportunity.status)}
+            isApproved={opportunity.status === 'APPROVED'}
             currentScore={opportunity.score}
             allowedTransitions={allowedTransitions}
           />

@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic'
 interface PatchBody {
   status?: unknown
   score?: unknown
+  fastTo?: unknown
 }
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ opportunityId: string }> }) {
@@ -19,14 +20,22 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ op
     const context = await getServerAuthContext(request)
     const body = (await request.json().catch(() => ({}))) as PatchBody
 
-    if (body.status === undefined && body.score === undefined) {
-      throw new Error('请提供 status 或 score')
+    if (body.status === undefined && body.score === undefined && body.fastTo === undefined) {
+      throw new Error('请提供 status、fastTo 或 score')
     }
 
     const service = new OpportunityService(
       new PrismaOpportunityRepository(prisma),
       new PrismaAuditSink(prisma),
     )
+
+    // 一键推进:沿 happy-path 连跳到目标态。
+    if (body.fastTo !== undefined) {
+      if (typeof body.fastTo !== 'string' || !isOpportunityStatus(body.fastTo)) {
+        throw new Error('非法的目标状态')
+      }
+      await service.advanceTo(context, opportunityId, body.fastTo)
+    }
 
     if (body.status !== undefined) {
       if (typeof body.status !== 'string' || !isOpportunityStatus(body.status)) {

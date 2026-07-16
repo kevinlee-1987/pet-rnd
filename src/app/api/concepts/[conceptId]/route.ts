@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic'
 
 interface PatchBody {
   status?: unknown
+  fastTo?: unknown
 }
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ conceptId: string }> }) {
@@ -17,10 +18,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
   try {
     const context = await getServerAuthContext(request)
     const body = (await request.json().catch(() => ({}))) as PatchBody
+    const service = new ConceptService(new PrismaConceptRepository(prisma), new PrismaAuditSink(prisma))
+
+    // 一键推进:沿 happy-path 连跳到目标态(如直接批准)。
+    if (body.fastTo !== undefined) {
+      if (typeof body.fastTo !== 'string' || !isConceptStatus(body.fastTo)) throw new Error('非法的目标状态')
+      await service.advanceTo(context, conceptId, body.fastTo)
+      return ok({ conceptId })
+    }
+
     if (typeof body.status !== 'string' || !isConceptStatus(body.status)) {
       throw new Error('非法的概念状态')
     }
-    const service = new ConceptService(new PrismaConceptRepository(prisma), new PrismaAuditSink(prisma))
     await service.changeStatus(context, conceptId, body.status)
     return ok({ conceptId })
   } catch (error) {
