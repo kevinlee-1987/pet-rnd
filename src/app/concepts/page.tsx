@@ -20,9 +20,16 @@ function statusClass(status: string): string {
   return 'bg-sand-chip text-ink-dim'
 }
 
-export default async function ConceptsPage() {
+export default async function ConceptsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const context = await tryGetPageAuthContext()
   if (!context) return <SignInNotice />
+
+  const sp = await searchParams
+  const initialOpportunityId = typeof sp.opportunityId === 'string' ? sp.opportunityId : ''
 
   const [concepts, opportunities] = await Promise.all([
     new PrismaConceptRepository(prisma).list(context.tenantId, 50),
@@ -43,7 +50,7 @@ export default async function ConceptsPage() {
           </p>
         </div>
 
-        <ConceptCreateForm approvedOpportunities={approvedOpportunities} />
+        <ConceptCreateForm approvedOpportunities={approvedOpportunities} initialOpportunityId={initialOpportunityId} />
 
         <div className="mt-8 grid gap-3">
           {concepts.map((concept) => (

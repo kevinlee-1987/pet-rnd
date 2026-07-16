@@ -60,7 +60,7 @@ export function ConceptEditor({ conceptId, currentStatus, canFastApprove, isAppr
         ) : null}
 
         {isApproved ? (
-          <Link href="/projects" className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-ink">
+          <Link href={`/projects?conceptId=${conceptId}`} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-ink">
             下一步：转为开发项目 →
           </Link>
         ) : null}

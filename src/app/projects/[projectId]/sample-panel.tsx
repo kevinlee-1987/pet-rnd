@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { allowedSampleTransitions, type SampleStatus } from '@/modules/sourcing-sampling/domain/sample-state'
+import { allowedSampleTransitions, sampleNextStep, type SampleStatus } from '@/modules/sourcing-sampling/domain/sample-state'
 
 interface Sample {
   id: string
@@ -145,19 +145,35 @@ export function SamplePanel({ projectId, samples, frozenDefinitions, frozenBoms,
               </div>
             ) : null}
 
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {allowedSampleTransitions(sample.status).map((next) => (
-                <button
-                  key={next}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => call(`/api/samples/${sample.id}`, 'PATCH', { status: next }, `已流转到 ${statusLabels[next] ?? next}`)}
-                  className="rounded-full border border-brand/40 px-3 py-1 text-[11px] font-semibold text-brand transition hover:bg-brand-soft disabled:opacity-60"
-                >
-                  → {statusLabels[next] ?? next}
-                </button>
-              ))}
-            </div>
+            {(() => {
+              const next = sampleNextStep(sample.status)
+              const others = allowedSampleTransitions(sample.status).filter((t) => t !== next)
+              return (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {next ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => call(`/api/samples/${sample.id}`, 'PATCH', { status: next }, `已推进到 ${statusLabels[next] ?? next}`)}
+                      className="rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-ink disabled:opacity-60"
+                    >
+                      推进下一步：{statusLabels[next] ?? next} →
+                    </button>
+                  ) : null}
+                  {others.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => call(`/api/samples/${sample.id}`, 'PATCH', { status: t }, `已流转到 ${statusLabels[t] ?? t}`)}
+                      className="rounded-full border border-line-strong px-3 py-1 text-[11px] font-medium text-ink-dim transition hover:border-brand hover:text-brand disabled:opacity-60"
+                    >
+                      {statusLabels[t] ?? t}
+                    </button>
+                  ))}
+                </div>
+              )
+            })()}
 
             {sample.status === 'UNDER_REVIEW' ? (
               <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">

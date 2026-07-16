@@ -10,12 +10,15 @@ interface Option {
 
 interface ConceptCreateFormProps {
   approvedOpportunities: Option[]
+  initialOpportunityId?: string
 }
 
-export function ConceptCreateForm({ approvedOpportunities }: ConceptCreateFormProps) {
+export function ConceptCreateForm({ approvedOpportunities, initialOpportunityId = '' }: ConceptCreateFormProps) {
   const router = useRouter()
-  const [opportunityId, setOpportunityId] = useState('')
-  const [title, setTitle] = useState('')
+  // 从机会详情「建概念」进来时,预选机会并按机会标题预填概念标题,少填一步。
+  const preOpp = approvedOpportunities.find((o) => o.id === initialOpportunityId)
+  const [opportunityId, setOpportunityId] = useState(preOpp ? preOpp.id : '')
+  const [title, setTitle] = useState(preOpp ? `${preOpp.title} · 概念` : '')
   const [summary, setSummary] = useState('')
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle')
   const [message, setMessage] = useState('')

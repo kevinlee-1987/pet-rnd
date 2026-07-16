@@ -38,3 +38,15 @@ export function assertSampleTransition(from: SampleStatus, to: SampleStatus): vo
 export function allowedSampleTransitions(from: SampleStatus): readonly SampleStatus[] {
   return transitions[from]
 }
+
+/** happy-path 下一步(单跳):供样品面板「推进下一步」主按钮。终态返回 null。 */
+const HAPPY_NEXT: Partial<Record<SampleStatus, SampleStatus>> = {
+  REQUESTED: 'IN_PRODUCTION',
+  IN_PRODUCTION: 'RECEIVED',
+  RECEIVED: 'UNDER_REVIEW',
+  UNDER_REVIEW: 'APPROVED',
+  REVISION_REQUIRED: 'IN_PRODUCTION',
+}
+export function sampleNextStep(from: SampleStatus): SampleStatus | null {
+  return HAPPY_NEXT[from] ?? null
+}

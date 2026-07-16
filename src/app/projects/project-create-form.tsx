@@ -10,13 +10,24 @@ interface Option {
 
 interface ProjectCreateFormProps {
   approvedConcepts: Option[]
+  initialConceptId?: string
 }
 
-export function ProjectCreateForm({ approvedConcepts }: ProjectCreateFormProps) {
+/** 根据概念标题+日期生成一个项目编号建议(用户可改)。 */
+function suggestCode(): string {
+  const d = new Date()
+  const yymm = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}`
+  const rand = Math.random().toString(36).slice(2, 5).toUpperCase()
+  return `PRJ-${yymm}-${rand}`
+}
+
+export function ProjectCreateForm({ approvedConcepts, initialConceptId = '' }: ProjectCreateFormProps) {
   const router = useRouter()
-  const [conceptId, setConceptId] = useState('')
-  const [code, setCode] = useState('')
-  const [name, setName] = useState('')
+  // 从概念详情「转项目」进来时,预选概念、按概念标题预填项目名、给出编号建议。
+  const preConcept = approvedConcepts.find((c) => c.id === initialConceptId)
+  const [conceptId, setConceptId] = useState(preConcept ? preConcept.id : '')
+  const [code, setCode] = useState(preConcept ? suggestCode() : '')
+  const [name, setName] = useState(preConcept ? preConcept.title : '')
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle')
   const [message, setMessage] = useState('')
 

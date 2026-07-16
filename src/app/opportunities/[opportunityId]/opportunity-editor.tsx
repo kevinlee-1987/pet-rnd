@@ -69,7 +69,7 @@ export function OpportunityEditor({
 
         {/* 已批准:直接引导下一步建概念 */}
         {isApproved ? (
-          <Link href="/concepts" className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-ink">
+          <Link href={`/concepts?opportunityId=${opportunityId}`} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-ink">
             下一步：从此机会建概念 →
           </Link>
         ) : null}

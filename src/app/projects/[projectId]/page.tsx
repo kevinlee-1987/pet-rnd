@@ -100,6 +100,24 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       ]
     : []
 
+  // 下一步引导:按流水线顺序找第一个未完成的步骤,让用户不必在 6 个面板里找路。
+  const hasQuote = comparison.rows.length > 0
+  const nextStep: { label: string; hint: string; href: string } | null = !s
+    ? null
+    : !s.frozenDefinitionVersionId
+      ? { label: '建并冻结产品定义', hint: '定义是打样与门禁的前提', href: '#definition' }
+      : !s.frozenBomVersionId
+        ? { label: '建并冻结 BOM', hint: '算清用料与成本', href: '#bom' }
+        : !hasQuote
+          ? { label: '添加供应商报价', hint: '多供应商比价', href: '#quote' }
+          : !s.approvedFinalSampleId
+            ? { label: '打样并批准', hint: '引用冻结的定义 + BOM', href: '#sample' }
+            : !s.ipClearanceId || s.openRiskLevels.some((l) => l === 'ORANGE' || l === 'RED')
+              ? { label: 'IP 放行 / 处置高风险', hint: '清掉高风险并记录放行', href: '#ip' }
+              : !s.requiredTestsPassed || !s.ownershipComplete
+                ? { label: '签核量产门禁', hint: '测试通过 + 权属完整', href: '#gate' }
+                : null
+
   return (
     <AppShell active="projects">
       <div className="px-4 py-6 md:px-7 md:py-8">
@@ -152,6 +170,24 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
               </a>
             ))}
         </nav>
+
+        {nextStep ? (
+          <a href={nextStep.href} className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/30 bg-brand-soft px-5 py-4 transition hover:border-brand">
+            <div className="flex items-center gap-3">
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-brand text-sm text-white">→</span>
+              <div>
+                <p className="text-sm font-semibold text-brand">下一步：{nextStep.label}</p>
+                <p className="mt-0.5 text-xs text-ink-dim">{nextStep.hint}</p>
+              </div>
+            </div>
+            <span className="rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white">去处理 ↓</span>
+          </a>
+        ) : gate?.allowed ? (
+          <div className="mt-5 flex items-center gap-3 rounded-2xl border border-brand/30 bg-brand-soft px-5 py-4">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-brand text-sm text-white">✓</span>
+            <p className="text-sm font-semibold text-brand">全部门禁已通过 · 可推进到「量产就绪」</p>
+          </div>
+        ) : null}
 
         <section className="mt-6 scroll-mt-28">
           <ProjectStatusEditor
