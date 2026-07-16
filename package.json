@@ -15,6 +15,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:migrate:deploy": "tsx scripts/run-migrations.ts",
     "worker": "tsx src/workers/index.ts",
+    "dev:guard": "node scripts/dev-guard.mjs",
     "test": "vitest run",
     "test:domain": "tsx scripts/verify-domain.ts",
     "test:r2-contract": "tsx scripts/verify-r2-contract.ts",

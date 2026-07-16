@@ -49,6 +49,17 @@ npm run worker
 ```
 
 The app reads `DATABASE_URL` and `REDIS_URL` from `.env`.
+
+### Supervised dev (auto-restart)
+
+For long sessions, run the guard instead of separate app/worker terminals — it launches both, health-checks the dev server (`/api/health`), and auto-restarts either on crash or repeated health failure:
+
+```bash
+npm run dev:guard
+```
+
+Ctrl+C once stops all supervised children. Port from `PET_RND_PORT` (default 3417).
+
 ## Backend health checks
 
 With the default local port, the backend health endpoints are:
