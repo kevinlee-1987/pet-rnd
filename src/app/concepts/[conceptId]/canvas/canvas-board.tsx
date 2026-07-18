@@ -13,6 +13,7 @@ import {
   ReactFlowProvider,
   useEdgesState,
   useNodesState,
+  useOnSelectionChange,
   useReactFlow,
   type Connection,
   type Edge,
@@ -83,6 +84,7 @@ function ConceptImageNode({ id, data, selected }: NodeProps) {
     failed?: boolean
     versionId?: string
     baseline?: string[]
+    slot?: number
     prompt?: string
   }
   const isHttp = typeof d.imageUrl === 'string' && /^https?:\/\//.test(d.imageUrl)
@@ -90,18 +92,26 @@ function ConceptImageNode({ id, data, selected }: NodeProps) {
   useEffect(() => {
     if (!d.pending || !d.versionId) return
     const baseline = new Set(d.baseline ?? [])
+    const slot = d.slot ?? 0
     let tries = 0
     let done = false
     const timer = setInterval(async () => {
       tries += 1
       try {
         const res = await fetch(`/api/concept-images?conceptVersionId=${d.versionId}`)
-        const json = (await res.json()) as { data?: { images?: { assetId: string; storageKey: string | null }[] } }
-        const fresh = (json.data?.images ?? []).find((im) => !baseline.has(im.assetId))
-        if (fresh) {
+        const json = (await res.json()) as {
+          data?: { images?: { assetId: string; storageKey: string | null; createdAt: string }[] }
+        }
+        // 变体并列:按 createdAt 升序给 baseline 之外的新图稳定排序,本节点认领第 slot 张，
+        // 各变体节点认领不同 slot，互不抢图。
+        const fresh = (json.data?.images ?? [])
+          .filter((im) => !baseline.has(im.assetId))
+          .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+        const mine = fresh[slot]
+        if (mine) {
           done = true
           clearInterval(timer)
-          updateNodeData(id, { ...d, pending: false, imageUrl: fresh.storageKey ?? undefined, assetId: fresh.assetId })
+          updateNodeData(id, { ...d, pending: false, imageUrl: mine.storageKey ?? undefined, assetId: mine.assetId })
         }
       } catch {
         /* 下一轮再试 */
@@ -331,6 +341,17 @@ function serialize(nodes: Node[], edges: Edge[]): CanvasGraph {
   }
 }
 
+/** 从节点取可作生成种子的文字：便签文字 / 参考图标题 / 已有提示词。 */
+function seedText(n: Node): string {
+  const dd = n.data as { text?: unknown; title?: unknown; prompt?: unknown }
+  return (
+    (typeof dd.text === 'string' && dd.text) ||
+    (typeof dd.title === 'string' && dd.title) ||
+    (typeof dd.prompt === 'string' && dd.prompt) ||
+    ''
+  )
+}
+
 // ---- 画布 -----------------------------------------------------------------
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -359,9 +380,14 @@ function Board({
   const [aiMsg, setAiMsg] = useState('')
   const [status, setStatus] = useState(conceptStatus)
   const [commitBusy, setCommitBusy] = useState(false)
+  const [selected, setSelected] = useState<Node[]>([])
   const skipFirst = useRef(true)
   const addCount = useRef(0)
   const { screenToFlowPosition } = useReactFlow()
+
+  // 跟踪选区,驱动「框选即生成」上下文栏。
+  const onSelectionChange = useCallback(({ nodes: sel }: { nodes: Node[] }) => setSelected(sel), [])
+  useOnSelectionChange({ onChange: onSelectionChange })
 
   const onConnect = useCallback((c: Connection) => setEdges((eds) => addEdge(c, eds)), [setEdges])
 
@@ -382,56 +408,83 @@ function Board({
     [screenToFlowPosition, setNodes],
   )
 
-  // 画布上跑 AI 概念图:提示词取输入,空则取选中的便签文字/参考图标题。
-  // 流程:确保工作版本 → 记录当前图 assetId 作 baseline → 入队 → 加 pending 节点(选中源则连边)。
-  const generateImage = useCallback(async () => {
-    const seedNode = nodes.find((n) => n.selected)
-    const seed =
-      aiPrompt.trim() ||
-      (typeof seedNode?.data?.text === 'string' ? seedNode.data.text : '') ||
-      (typeof seedNode?.data?.title === 'string' ? seedNode.data.title : '')
-    if (!seed.trim()) {
-      setAiMsg('输入提示词，或先选中一个便签/参考图')
-      return
-    }
-    setAiBusy(true)
-    setAiMsg('')
-    try {
-      const wv = await fetch(`/api/concepts/${conceptId}/working-version`, { method: 'POST' })
-      const wvJson = (await wv.json()) as { data?: { conceptVersionId?: string } }
-      const versionId = wvJson.data?.conceptVersionId
-      if (!versionId) throw new Error('工作版本获取失败')
-
-      const baseRes = await fetch(`/api/concept-images?conceptVersionId=${versionId}`)
-      const baseJson = (await baseRes.json()) as { data?: { images?: { assetId: string }[] } }
-      const baseline = (baseJson.data?.images ?? []).map((im) => im.assetId)
-
-      const enq = await fetch('/api/concept-images', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conceptVersionId: versionId, prompt: seed }),
-      })
-      if (!enq.ok) throw new Error('入队失败')
-
-      const nid = `img_${crypto.randomUUID().slice(0, 8)}`
-      const position = seedNode
-        ? { x: seedNode.position.x + 240, y: seedNode.position.y }
-        : screenToFlowPosition({ x: 520, y: 280 })
-      setNodes((nds) => [
-        ...nds,
-        { id: nid, type: 'conceptImage', position, data: { pending: true, versionId, baseline, prompt: seed } },
-      ])
-      if (seedNode) {
-        setEdges((eds) => [...eds, { id: `e_${nid}`, source: seedNode.id, target: nid, label: '生成' }])
+  // AI 原生画布核心:一次生成产出 count 张变体并列。确保工作版本 → 记录 baseline →
+  // 入队 count 个作业 → 落一排 pending 节点(各认领不同 slot,防抢图),从源节点连边。
+  const runImageGeneration = useCallback(
+    async (opts: { seed: string; count: number; sources: Node[]; anchor: { x: number; y: number } }) => {
+      if (!opts.seed.trim()) {
+        setAiMsg('输入提示词，或先选中一个便签/参考图')
+        return
       }
-      setAiPrompt('')
-      setAiMsg('已入队，生成中…')
-    } catch (err) {
-      setAiMsg(err instanceof Error ? err.message : '生成失败')
-    } finally {
-      setAiBusy(false)
-    }
-  }, [nodes, aiPrompt, conceptId, screenToFlowPosition, setNodes, setEdges])
+      setAiBusy(true)
+      setAiMsg('')
+      try {
+        const wv = await fetch(`/api/concepts/${conceptId}/working-version`, { method: 'POST' })
+        const wvJson = (await wv.json()) as { data?: { conceptVersionId?: string } }
+        const versionId = wvJson.data?.conceptVersionId
+        if (!versionId) throw new Error('工作版本获取失败')
+
+        const baseRes = await fetch(`/api/concept-images?conceptVersionId=${versionId}`)
+        const baseJson = (await baseRes.json()) as { data?: { images?: { assetId: string }[] } }
+        const baseline = (baseJson.data?.images ?? []).map((im) => im.assetId)
+
+        for (let i = 0; i < opts.count; i += 1) {
+          await fetch('/api/concept-images', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ conceptVersionId: versionId, prompt: opts.seed }),
+          })
+        }
+
+        const fresh = Array.from({ length: opts.count }, (_, i) => ({
+          id: `img_${crypto.randomUUID().slice(0, 8)}`,
+          type: 'conceptImage' as const,
+          position: { x: opts.anchor.x + i * 196, y: opts.anchor.y },
+          data: { pending: true, versionId, baseline, slot: i, prompt: opts.seed },
+        }))
+        setNodes((nds) => [...nds, ...fresh])
+        if (opts.sources.length > 0) {
+          const src = opts.sources[0]
+          setEdges((eds) => [
+            ...eds,
+            ...fresh.map((n) => ({
+              id: `e_${n.id}`,
+              source: src.id,
+              target: n.id,
+              label: opts.count > 1 ? '变体' : '生成',
+            })),
+          ])
+        }
+        setAiPrompt('')
+        setAiMsg(opts.count > 1 ? `已入队 ${opts.count} 个变体…` : '已入队，生成中…')
+      } catch (err) {
+        setAiMsg(err instanceof Error ? err.message : '生成失败')
+      } finally {
+        setAiBusy(false)
+      }
+    },
+    [conceptId, setNodes, setEdges],
+  )
+
+  // 底部栏:单张生成。提示词取输入,空则取选中节点。
+  const generateImage = useCallback(() => {
+    const seedNode = nodes.find((n) => n.selected)
+    const seed = aiPrompt.trim() || (seedNode ? seedText(seedNode) : '')
+    const anchor = seedNode
+      ? { x: seedNode.position.x + 240, y: seedNode.position.y }
+      : screenToFlowPosition({ x: 520, y: 280 })
+    return runImageGeneration({ seed, count: 1, sources: seedNode ? [seedNode] : [], anchor })
+  }, [nodes, aiPrompt, runImageGeneration, screenToFlowPosition])
+
+  // 选区上下文栏:基于选中的一组元素,一次出 3 个变体并列在其下方。
+  const generateVariations = useCallback(() => {
+    if (selected.length === 0) return
+    const seed = aiPrompt.trim() || selected.map(seedText).filter(Boolean).join('，') || `基于选中的 ${selected.length} 个参考`
+    const xs = selected.map((n) => n.position.x)
+    const ys = selected.map((n) => n.position.y)
+    const anchor = { x: (Math.min(...xs) + Math.max(...xs)) / 2 - 196, y: Math.max(...ys) + 260 }
+    return runImageGeneration({ seed, count: 3, sources: selected, anchor })
+  }, [selected, aiPrompt, runImageGeneration])
 
   // 转 3D：同上流程，走 /api/visual-3d，节点认领 baseline 外的新 visual 并轮询到 READY。
   const generate3D = useCallback(async () => {
@@ -631,6 +684,31 @@ function Board({
           </div>
         ) : null}
         <MaterialPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onAdd={addRef} />
+
+        {/* 框选即生成:选中一组元素即弹上下文操作栏 */}
+        {selected.length > 0 ? (
+          <div className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-brand/30 bg-sand-surface/95 px-3 py-1.5 shadow-lift backdrop-blur">
+            <span className="text-[11px] text-ink-dim">
+              已选 <b className="text-ink">{selected.length}</b> 个
+            </span>
+            <button
+              type="button"
+              onClick={() => void generateVariations()}
+              disabled={aiBusy}
+              className="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white transition hover:bg-brand-ink disabled:opacity-60"
+            >
+              🎨 基于选中出 3 个变体
+            </button>
+            <button
+              type="button"
+              onClick={() => void generate3D()}
+              disabled={aiBusy}
+              className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:opacity-60"
+            >
+              🧊 转 3D
+            </button>
+          </div>
+        ) : null}
 
         {/* 底部 AI 生成栏 */}
         <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-4">
