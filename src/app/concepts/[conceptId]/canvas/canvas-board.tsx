@@ -148,6 +148,86 @@ function ConceptImageNode({ id, data, selected }: NodeProps) {
   )
 }
 
+/** AI 3D 视觉节点：3D 行入队即建(QUEUED)再转 READY,故先认领 baseline 外的新 id,
+ *  再轮询该 id 直到 READY 取首帧渲染。视觉概念,不可用于工程与制造。 */
+function Visual3DNode({ id, data, selected }: NodeProps) {
+  const { updateNodeData } = useReactFlow()
+  const d = data as {
+    imageUrl?: string
+    pending?: boolean
+    failed?: boolean
+    versionId?: string
+    baseline?: string[]
+    claimedId?: string
+    prompt?: string
+  }
+  const isHttp = typeof d.imageUrl === 'string' && /^https?:\/\//.test(d.imageUrl)
+
+  useEffect(() => {
+    if (!d.pending || !d.versionId) return
+    const baseline = new Set(d.baseline ?? [])
+    let claimed = d.claimedId
+    let tries = 0
+    let done = false
+    const timer = setInterval(async () => {
+      tries += 1
+      try {
+        const res = await fetch(`/api/visual-3d?conceptVersionId=${d.versionId}`)
+        const json = (await res.json()) as {
+          data?: { visuals?: { id: string; status: string; renders?: { storageKey: string }[] }[] }
+        }
+        const visuals = json.data?.visuals ?? []
+        if (!claimed) claimed = visuals.find((v) => !baseline.has(v.id))?.id
+        const mine = claimed ? visuals.find((v) => v.id === claimed) : undefined
+        if (mine?.status === 'READY') {
+          done = true
+          clearInterval(timer)
+          updateNodeData(id, { ...d, pending: false, imageUrl: mine.renders?.[0]?.storageKey, claimedId: claimed })
+        } else if (mine?.status === 'FAILED') {
+          done = true
+          clearInterval(timer)
+          updateNodeData(id, { ...d, pending: false, failed: true })
+        }
+      } catch {
+        /* 下一轮再试 */
+      }
+      if (!done && tries >= 24) {
+        clearInterval(timer)
+        updateNodeData(id, { ...d, pending: false, failed: true })
+      }
+    }, 2500)
+    return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d.pending, d.versionId, id])
+
+  return (
+    <div
+      className={
+        'w-44 overflow-hidden rounded-xl border bg-amber-50/60 shadow-card transition ' +
+        (selected ? 'border-brand ring-2 ring-brand/30' : 'border-amber-200')
+      }
+    >
+      <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-amber-300 !bg-amber-100" />
+      {d.pending ? (
+        <div className="grid aspect-square w-full place-items-center bg-gradient-to-br from-amber-100 to-amber-50">
+          <span className="animate-pulse text-[11px] text-amber-700">3D 生成中…</span>
+        </div>
+      ) : d.failed ? (
+        <div className="grid aspect-square w-full place-items-center bg-amber-50 text-[11px] text-ink-faint">生成失败</div>
+      ) : isHttp ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={d.imageUrl} alt="AI 3D 视觉" className="block aspect-square w-full object-cover" />
+      ) : (
+        <div className="grid aspect-square w-full place-items-center bg-gradient-to-br from-amber-100 to-amber-50 text-[11px] text-amber-700">
+          AI 3D 视觉
+        </div>
+      )}
+      <p className="truncate px-2 py-1.5 text-[10px] text-amber-800/80">{d.prompt ? `🧊 ${d.prompt}` : 'AI 3D 视觉'}</p>
+      <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-amber-300 !bg-amber-100" />
+    </div>
+  )
+}
+
 // 画布内共享概念状态，让版本节点内联走状态机（一键批准/转项目）而不各自请求。
 const CanvasCtx = createContext<{ conceptId: string; status: string; setStatus: (s: string) => void }>({
   conceptId: '',
@@ -223,7 +303,13 @@ function VersionNode({ data, selected }: NodeProps) {
   )
 }
 
-const nodeTypes = { note: NoteNode, ref: RefNode, conceptImage: ConceptImageNode, version: VersionNode }
+const nodeTypes = {
+  note: NoteNode,
+  ref: RefNode,
+  conceptImage: ConceptImageNode,
+  visual3d: Visual3DNode,
+  version: VersionNode,
+}
 
 // ---- 序列化 ---------------------------------------------------------------
 
@@ -347,6 +433,56 @@ function Board({
     }
   }, [nodes, aiPrompt, conceptId, screenToFlowPosition, setNodes, setEdges])
 
+  // 转 3D：同上流程，走 /api/visual-3d，节点认领 baseline 外的新 visual 并轮询到 READY。
+  const generate3D = useCallback(async () => {
+    const seedNode = nodes.find((n) => n.selected)
+    const seed =
+      aiPrompt.trim() ||
+      (typeof seedNode?.data?.text === 'string' ? seedNode.data.text : '') ||
+      (typeof seedNode?.data?.title === 'string' ? seedNode.data.title : '')
+    if (!seed.trim()) {
+      setAiMsg('输入提示词，或先选中一个便签/参考图')
+      return
+    }
+    setAiBusy(true)
+    setAiMsg('')
+    try {
+      const wv = await fetch(`/api/concepts/${conceptId}/working-version`, { method: 'POST' })
+      const wvJson = (await wv.json()) as { data?: { conceptVersionId?: string } }
+      const versionId = wvJson.data?.conceptVersionId
+      if (!versionId) throw new Error('工作版本获取失败')
+
+      const baseRes = await fetch(`/api/visual-3d?conceptVersionId=${versionId}`)
+      const baseJson = (await baseRes.json()) as { data?: { visuals?: { id: string }[] } }
+      const baseline = (baseJson.data?.visuals ?? []).map((v) => v.id)
+
+      const enq = await fetch('/api/visual-3d', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conceptVersionId: versionId, prompt: seed }),
+      })
+      if (!enq.ok) throw new Error('入队失败')
+
+      const nid = `v3d_${crypto.randomUUID().slice(0, 8)}`
+      const position = seedNode
+        ? { x: seedNode.position.x + 240, y: seedNode.position.y + 200 }
+        : screenToFlowPosition({ x: 520, y: 460 })
+      setNodes((nds) => [
+        ...nds,
+        { id: nid, type: 'visual3d', position, data: { pending: true, versionId, baseline, prompt: seed } },
+      ])
+      if (seedNode) {
+        setEdges((eds) => [...eds, { id: `e_${nid}`, source: seedNode.id, target: nid, label: '转3D' }])
+      }
+      setAiPrompt('')
+      setAiMsg('已入队，3D 生成中…')
+    } catch (err) {
+      setAiMsg(err instanceof Error ? err.message : '生成失败')
+    } finally {
+      setAiBusy(false)
+    }
+  }, [nodes, aiPrompt, conceptId, screenToFlowPosition, setNodes, setEdges])
+
   // 定版：把选中节点(默认全部)快照成一个 ConceptVersion，摘要取选中便签/参考图/提示词，
   // 并在画布上落一个版本节点(选中源连边)，节点内联走概念状态机。
   const commitVersion = useCallback(async () => {
@@ -459,7 +595,10 @@ function Board({
         >
           {commitBusy ? '定版中…' : '📌 定为版本'}
         </button>
-        <span className="ml-auto text-[11px] text-ink-faint">{saveLabel}</span>
+        <span className="ml-auto rounded-full bg-amber-50 px-2.5 py-0.5 text-[10.5px] text-amber-700">
+          ⚠ 概念图 / 3D 均为视觉概念，不可用于工程与制造
+        </span>
+        <span className="text-[11px] text-ink-faint">{saveLabel}</span>
       </header>
 
       <div className="relative min-h-0 flex-1">
@@ -478,6 +617,19 @@ function Board({
           <Controls showInteractive={false} />
           <MiniMap pannable zoomable className="!bg-sand-surface" />
         </ReactFlow>
+        {nodes.length === 0 ? (
+          <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center px-4">
+            <div className="max-w-md rounded-2xl border border-dashed border-line-strong bg-sand-surface/70 p-6 text-center backdrop-blur-sm">
+              <p className="text-sm font-semibold text-ink">空白画布 · 开始探索</p>
+              <ul className="mt-3 space-y-1.5 text-left text-xs leading-5 text-ink-dim">
+                <li>① 顶栏「＋ 素材」— 从产品库 / 灵感板拖参考图进来当锚点</li>
+                <li>② 「＋ 便签」— 记需求 / 卖点 / 材质，拖节点两端连线表达演化</li>
+                <li>③ 底部输入提示词「生成概念图」— AI 结果作为新节点连边回来</li>
+                <li>④ 满意后「📌 定为版本」— 一键批准 / 转为开发项目</li>
+              </ul>
+            </div>
+          </div>
+        ) : null}
         <MaterialPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onAdd={addRef} />
 
         {/* 底部 AI 生成栏 */}
@@ -499,6 +651,14 @@ function Board({
               className="shrink-0 rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-ink disabled:opacity-60"
             >
               {aiBusy ? '入队中…' : '🎨 生成概念图'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void generate3D()}
+              disabled={aiBusy}
+              className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:opacity-60"
+            >
+              🧊 转 3D
             </button>
             {aiMsg ? <span className="shrink-0 text-[11px] text-ink-faint">{aiMsg}</span> : null}
           </div>
