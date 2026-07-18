@@ -21,6 +21,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { CanvasGraph } from '@/modules/innovation/domain/concept-canvas'
+import { MaterialPicker, type RefItem } from './material-picker'
 
 // ---- 自定义节点 -----------------------------------------------------------
 
@@ -113,9 +114,29 @@ function Board({
     initialGraph.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, label: e.label })),
   )
   const [saveState, setSaveState] = useState<SaveState>('idle')
+  const [pickerOpen, setPickerOpen] = useState(false)
   const skipFirst = useRef(true)
+  const addCount = useRef(0)
+  const { screenToFlowPosition } = useReactFlow()
 
   const onConnect = useCallback((c: Connection) => setEdges((eds) => addEdge(c, eds)), [setEdges])
+
+  // 从素材选择器加入参考图节点，落在当前视口中央附近并错开，避免叠一起。
+  const addRef = useCallback(
+    (item: RefItem) => {
+      const n = addCount.current++
+      const position = screenToFlowPosition({
+        x: 380 + (n % 5) * 56,
+        y: 170 + (n % 4) * 56,
+      })
+      const id = `ref_${crypto.randomUUID().slice(0, 8)}`
+      setNodes((nds) => [
+        ...nds,
+        { id, type: 'ref', position, data: { imageUrl: item.imageUrl, title: item.title, sourceId: item.sourceId } },
+      ])
+    },
+    [screenToFlowPosition, setNodes],
+  )
 
   const addNote = useCallback(() => {
     const id = `note_${crypto.randomUUID().slice(0, 8)}`
@@ -161,15 +182,25 @@ function Board({
         <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[11px] text-brand">概念画布</span>
         <button
           type="button"
+          onClick={() => setPickerOpen((v) => !v)}
+          className={
+            'ml-2 rounded-full border px-3 py-1 text-xs font-semibold transition ' +
+            (pickerOpen ? 'border-brand bg-brand-soft text-brand' : 'border-line-strong text-ink-dim hover:border-brand hover:text-brand')
+          }
+        >
+          ＋ 素材
+        </button>
+        <button
+          type="button"
           onClick={addNote}
-          className="ml-2 rounded-full border border-brand/40 px-3 py-1 text-xs font-semibold text-brand transition hover:bg-brand-soft"
+          className="rounded-full border border-brand/40 px-3 py-1 text-xs font-semibold text-brand transition hover:bg-brand-soft"
         >
           ＋ 便签
         </button>
         <span className="ml-auto text-[11px] text-ink-faint">{saveLabel}</span>
       </header>
 
-      <div className="min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1">
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -185,6 +216,7 @@ function Board({
           <Controls showInteractive={false} />
           <MiniMap pannable zoomable className="!bg-sand-surface" />
         </ReactFlow>
+        <MaterialPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onAdd={addRef} />
       </div>
     </div>
   )
