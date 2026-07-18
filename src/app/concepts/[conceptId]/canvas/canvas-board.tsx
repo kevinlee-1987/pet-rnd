@@ -50,14 +50,15 @@ function NoteNode({ id, data, selected }: NodeProps) {
   )
 }
 
-/** 参考图：引用产品库/灵感板的图（Phase 2 拖入）。 */
-function RefNode({ data, selected }: NodeProps) {
+/** 参考图：引用产品库/灵感板的图。画廊瓦片,hover 就地「出变体」。 */
+function RefNode({ id, data, selected }: NodeProps) {
+  const ctx = useContext(CanvasCtx)
   const d = data as { imageUrl?: string; title?: string }
   return (
     <div
       className={
-        'w-44 overflow-hidden rounded-xl border bg-sand-surface shadow-card transition ' +
-        (selected ? 'border-brand ring-2 ring-brand/30' : 'border-line')
+        'group relative w-56 overflow-hidden rounded-2xl border bg-sand-surface shadow-card transition ' +
+        (selected ? 'border-brand ring-2 ring-brand/30' : 'border-line hover:border-line-strong')
       }
     >
       <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-line-strong !bg-sand-chip" />
@@ -67,7 +68,17 @@ function RefNode({ data, selected }: NodeProps) {
       ) : (
         <div className="grid aspect-square w-full place-items-center bg-sand-s2 text-[11px] text-ink-faint">参考图</div>
       )}
-      {d.title ? <p className="truncate px-2 py-1.5 text-[11px] text-ink-dim">{d.title}</p> : null}
+      {d.title ? <p className="truncate px-2.5 py-2 text-[11px] text-ink-dim">{d.title}</p> : null}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          ctx.onVariations(id)
+        }}
+        className="nodrag absolute right-2 top-2 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-white opacity-0 shadow-card transition hover:bg-brand-ink group-hover:opacity-100"
+      >
+        🎨 出变体
+      </button>
       <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-line-strong !bg-sand-chip" />
     </div>
   )
@@ -77,6 +88,7 @@ function RefNode({ data, selected }: NodeProps) {
  *  概念图行只在 worker 生成完成时写入，故「新 assetId」即本次就绪结果。 */
 function ConceptImageNode({ id, data, selected }: NodeProps) {
   const { updateNodeData } = useReactFlow()
+  const ctx = useContext(CanvasCtx)
   const d = data as {
     imageUrl?: string
     assetId?: string
@@ -129,7 +141,7 @@ function ConceptImageNode({ id, data, selected }: NodeProps) {
   return (
     <div
       className={
-        'w-44 overflow-hidden rounded-xl border bg-sand-surface shadow-card transition ' +
+        'group relative w-56 overflow-hidden rounded-2xl border bg-sand-surface shadow-card transition ' +
         (selected ? 'border-brand ring-2 ring-brand/30' : 'border-brand/30')
       }
     >
@@ -152,7 +164,19 @@ function ConceptImageNode({ id, data, selected }: NodeProps) {
           AI 概念图
         </div>
       )}
-      <p className="truncate px-2 py-1.5 text-[10px] text-ink-dim">{d.prompt ? `🎨 ${d.prompt}` : 'AI 概念图'}</p>
+      <p className="truncate px-2.5 py-2 text-[10px] text-ink-dim">{d.prompt ? `🎨 ${d.prompt}` : 'AI 概念图'}</p>
+      {!d.pending && !d.failed ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            ctx.onVariations(id)
+          }}
+          className="nodrag absolute right-2 top-2 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-white opacity-0 shadow-card transition hover:bg-brand-ink group-hover:opacity-100"
+        >
+          🎨 出变体
+        </button>
+      ) : null}
       <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-brand/40 !bg-brand-soft" />
     </div>
   )
@@ -213,7 +237,7 @@ function Visual3DNode({ id, data, selected }: NodeProps) {
   return (
     <div
       className={
-        'w-44 overflow-hidden rounded-xl border bg-amber-50/60 shadow-card transition ' +
+        'w-56 overflow-hidden rounded-2xl border bg-amber-50/60 shadow-card transition ' +
         (selected ? 'border-brand ring-2 ring-brand/30' : 'border-amber-200')
       }
     >
@@ -238,11 +262,17 @@ function Visual3DNode({ id, data, selected }: NodeProps) {
   )
 }
 
-// 画布内共享概念状态，让版本节点内联走状态机（一键批准/转项目）而不各自请求。
-const CanvasCtx = createContext<{ conceptId: string; status: string; setStatus: (s: string) => void }>({
+// 画布内共享:概念状态(版本节点内联走状态机) + 从某张图就地出变体(图为主体的操作)。
+const CanvasCtx = createContext<{
+  conceptId: string
+  status: string
+  setStatus: (s: string) => void
+  onVariations: (nodeId: string) => void
+}>({
   conceptId: '',
   status: 'DRAFT',
   setStatus: () => {},
+  onVariations: () => {},
 })
 
 const STATUS_LABELS: Record<string, string> = {
@@ -486,6 +516,18 @@ function Board({
     return runImageGeneration({ seed, count: 3, sources: selected, anchor })
   }, [selected, aiPrompt, runImageGeneration])
 
+  // 图为主体:单张图 hover「出变体」,以该图为源出 3 个变体到其下方。
+  const variationsFromNode = useCallback(
+    (nodeId: string) => {
+      const node = nodes.find((n) => n.id === nodeId)
+      if (!node) return
+      const seed = seedText(node) || `基于该${node.type === 'ref' ? '参考图' : '概念图'}`
+      const anchor = { x: node.position.x - 196, y: node.position.y + 260 }
+      runImageGeneration({ seed, count: 3, sources: [node], anchor })
+    },
+    [nodes, runImageGeneration],
+  )
+
   // 转 3D：同上流程，走 /api/visual-3d，节点认领 baseline 外的新 visual 并轮询到 READY。
   const generate3D = useCallback(async () => {
     const seedNode = nodes.find((n) => n.selected)
@@ -613,7 +655,7 @@ function Board({
     saveState === 'saving' ? '保存中…' : saveState === 'saved' ? '已保存' : saveState === 'error' ? '保存失败' : ''
 
   return (
-    <CanvasCtx.Provider value={{ conceptId, status, setStatus }}>
+    <CanvasCtx.Provider value={{ conceptId, status, setStatus, onVariations: variationsFromNode }}>
     <div className="flex h-screen flex-col bg-sand">
       {/* slim 顶栏 */}
       <header className="flex items-center gap-3 border-b border-line bg-sand-surface px-4 py-2.5">
@@ -673,12 +715,12 @@ function Board({
         {nodes.length === 0 ? (
           <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center px-4">
             <div className="max-w-md rounded-2xl border border-dashed border-line-strong bg-sand-surface/70 p-6 text-center backdrop-blur-sm">
-              <p className="text-sm font-semibold text-ink">空白画布 · 开始探索</p>
+              <p className="text-sm font-semibold text-ink">AI 概念画布 · 以图发散</p>
               <ul className="mt-3 space-y-1.5 text-left text-xs leading-5 text-ink-dim">
-                <li>① 顶栏「＋ 素材」— 从产品库 / 灵感板拖参考图进来当锚点</li>
-                <li>② 「＋ 便签」— 记需求 / 卖点 / 材质，拖节点两端连线表达演化</li>
-                <li>③ 底部输入提示词「生成概念图」— AI 结果作为新节点连边回来</li>
-                <li>④ 满意后「📌 定为版本」— 一键批准 / 转为开发项目</li>
+                <li>① 「＋ 素材」拖产品库 / 灵感板参考图，或「＋ 便签」记方向</li>
+                <li>② 选中任意图 / 便签 → 顶部「基于选中出 3 个变体」，AI 图并列铺开</li>
+                <li>③ 满意的图上 hover「🎨 出变体」继续发散，或「🧊 转 3D」看造型</li>
+                <li>④ 选一组「📌 定为版本」→ 一键批准 / 转为开发项目</li>
               </ul>
             </div>
           </div>
