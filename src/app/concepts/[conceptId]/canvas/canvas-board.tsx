@@ -72,7 +72,83 @@ function RefNode({ data, selected }: NodeProps) {
   )
 }
 
-const nodeTypes = { note: NoteNode, ref: RefNode }
+/** AI 概念图节点：pending 时轮询该版本的概念图，出现 baseline 之外的新图即落定。
+ *  概念图行只在 worker 生成完成时写入，故「新 assetId」即本次就绪结果。 */
+function ConceptImageNode({ id, data, selected }: NodeProps) {
+  const { updateNodeData } = useReactFlow()
+  const d = data as {
+    imageUrl?: string
+    assetId?: string
+    pending?: boolean
+    failed?: boolean
+    versionId?: string
+    baseline?: string[]
+    prompt?: string
+  }
+  const isHttp = typeof d.imageUrl === 'string' && /^https?:\/\//.test(d.imageUrl)
+
+  useEffect(() => {
+    if (!d.pending || !d.versionId) return
+    const baseline = new Set(d.baseline ?? [])
+    let tries = 0
+    let done = false
+    const timer = setInterval(async () => {
+      tries += 1
+      try {
+        const res = await fetch(`/api/concept-images?conceptVersionId=${d.versionId}`)
+        const json = (await res.json()) as { data?: { images?: { assetId: string; storageKey: string | null }[] } }
+        const fresh = (json.data?.images ?? []).find((im) => !baseline.has(im.assetId))
+        if (fresh) {
+          done = true
+          clearInterval(timer)
+          updateNodeData(id, { ...d, pending: false, imageUrl: fresh.storageKey ?? undefined, assetId: fresh.assetId })
+        }
+      } catch {
+        /* 下一轮再试 */
+      }
+      if (!done && tries >= 24) {
+        clearInterval(timer)
+        updateNodeData(id, { ...d, pending: false, failed: true })
+      }
+    }, 2500)
+    return () => clearInterval(timer)
+    // 仅在 pending/versionId 变化时重建轮询；d/updateNodeData 稳定引用不入依赖。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d.pending, d.versionId, id])
+
+  return (
+    <div
+      className={
+        'w-44 overflow-hidden rounded-xl border bg-sand-surface shadow-card transition ' +
+        (selected ? 'border-brand ring-2 ring-brand/30' : 'border-brand/30')
+      }
+    >
+      <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-brand/40 !bg-brand-soft" />
+      {d.pending ? (
+        <div className="grid aspect-square w-full place-items-center bg-gradient-to-br from-brand-soft to-sand-chip">
+          <span className="animate-pulse text-[11px] text-brand">AI 生成中…</span>
+        </div>
+      ) : d.failed ? (
+        <div className="grid aspect-square w-full place-items-center bg-sand-s2 text-center text-[11px] text-ink-faint">
+          生成超时
+          <br />
+          可删除重试
+        </div>
+      ) : isHttp ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={d.imageUrl} alt="AI 概念图" className="block aspect-square w-full object-cover" />
+      ) : (
+        <div className="grid aspect-square w-full place-items-center bg-gradient-to-br from-sand-chip to-brand-soft text-[11px] text-brand">
+          AI 概念图
+        </div>
+      )}
+      <p className="truncate px-2 py-1.5 text-[10px] text-ink-dim">{d.prompt ? `🎨 ${d.prompt}` : 'AI 概念图'}</p>
+      <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-brand/40 !bg-brand-soft" />
+    </div>
+  )
+}
+
+const nodeTypes = { note: NoteNode, ref: RefNode, conceptImage: ConceptImageNode }
 
 // ---- 序列化 ---------------------------------------------------------------
 
@@ -115,6 +191,9 @@ function Board({
   )
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiMsg, setAiMsg] = useState('')
   const skipFirst = useRef(true)
   const addCount = useRef(0)
   const { screenToFlowPosition } = useReactFlow()
@@ -137,6 +216,57 @@ function Board({
     },
     [screenToFlowPosition, setNodes],
   )
+
+  // 画布上跑 AI 概念图:提示词取输入,空则取选中的便签文字/参考图标题。
+  // 流程:确保工作版本 → 记录当前图 assetId 作 baseline → 入队 → 加 pending 节点(选中源则连边)。
+  const generateImage = useCallback(async () => {
+    const seedNode = nodes.find((n) => n.selected)
+    const seed =
+      aiPrompt.trim() ||
+      (typeof seedNode?.data?.text === 'string' ? seedNode.data.text : '') ||
+      (typeof seedNode?.data?.title === 'string' ? seedNode.data.title : '')
+    if (!seed.trim()) {
+      setAiMsg('输入提示词，或先选中一个便签/参考图')
+      return
+    }
+    setAiBusy(true)
+    setAiMsg('')
+    try {
+      const wv = await fetch(`/api/concepts/${conceptId}/working-version`, { method: 'POST' })
+      const wvJson = (await wv.json()) as { data?: { conceptVersionId?: string } }
+      const versionId = wvJson.data?.conceptVersionId
+      if (!versionId) throw new Error('工作版本获取失败')
+
+      const baseRes = await fetch(`/api/concept-images?conceptVersionId=${versionId}`)
+      const baseJson = (await baseRes.json()) as { data?: { images?: { assetId: string }[] } }
+      const baseline = (baseJson.data?.images ?? []).map((im) => im.assetId)
+
+      const enq = await fetch('/api/concept-images', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conceptVersionId: versionId, prompt: seed }),
+      })
+      if (!enq.ok) throw new Error('入队失败')
+
+      const nid = `img_${crypto.randomUUID().slice(0, 8)}`
+      const position = seedNode
+        ? { x: seedNode.position.x + 240, y: seedNode.position.y }
+        : screenToFlowPosition({ x: 520, y: 280 })
+      setNodes((nds) => [
+        ...nds,
+        { id: nid, type: 'conceptImage', position, data: { pending: true, versionId, baseline, prompt: seed } },
+      ])
+      if (seedNode) {
+        setEdges((eds) => [...eds, { id: `e_${nid}`, source: seedNode.id, target: nid, label: '生成' }])
+      }
+      setAiPrompt('')
+      setAiMsg('已入队，生成中…')
+    } catch (err) {
+      setAiMsg(err instanceof Error ? err.message : '生成失败')
+    } finally {
+      setAiBusy(false)
+    }
+  }, [nodes, aiPrompt, conceptId, screenToFlowPosition, setNodes, setEdges])
 
   const addNote = useCallback(() => {
     const id = `note_${crypto.randomUUID().slice(0, 8)}`
@@ -217,6 +347,30 @@ function Board({
           <MiniMap pannable zoomable className="!bg-sand-surface" />
         </ReactFlow>
         <MaterialPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onAdd={addRef} />
+
+        {/* 底部 AI 生成栏 */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-4">
+          <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-line bg-sand-surface/95 px-3 py-2 shadow-lift backdrop-blur">
+            <input
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !aiBusy) void generateImage()
+              }}
+              placeholder="AI 概念图提示词（留空则用选中的便签/参考图）…"
+              className="w-64 bg-transparent px-2 text-xs outline-none placeholder:text-ink-faint sm:w-80"
+            />
+            <button
+              type="button"
+              onClick={() => void generateImage()}
+              disabled={aiBusy}
+              className="shrink-0 rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-ink disabled:opacity-60"
+            >
+              {aiBusy ? '入队中…' : '🎨 生成概念图'}
+            </button>
+            {aiMsg ? <span className="shrink-0 text-[11px] text-ink-faint">{aiMsg}</span> : null}
+          </div>
+        </div>
       </div>
     </div>
   )
