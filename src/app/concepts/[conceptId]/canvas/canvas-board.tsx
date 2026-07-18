@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import {
   addEdge,
   Background,
@@ -148,7 +148,82 @@ function ConceptImageNode({ id, data, selected }: NodeProps) {
   )
 }
 
-const nodeTypes = { note: NoteNode, ref: RefNode, conceptImage: ConceptImageNode }
+// 画布内共享概念状态，让版本节点内联走状态机（一键批准/转项目）而不各自请求。
+const CanvasCtx = createContext<{ conceptId: string; status: string; setStatus: (s: string) => void }>({
+  conceptId: '',
+  status: 'DRAFT',
+  setStatus: () => {},
+})
+
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: '草稿',
+  EVALUATING: '评审中',
+  APPROVED: '已批准',
+  REJECTED: '已否决',
+  CONVERTED_TO_PROJECT: '已转项目',
+}
+
+/** 定版节点：把画布探索快照成的 ConceptVersion 落在图上，内联概念状态机。 */
+function VersionNode({ data, selected }: NodeProps) {
+  const ctx = useContext(CanvasCtx)
+  const [busy, setBusy] = useState(false)
+  const d = data as { version?: number }
+  const canApprove = ctx.status === 'DRAFT' || ctx.status === 'EVALUATING'
+  const approved = ctx.status === 'APPROVED' || ctx.status === 'CONVERTED_TO_PROJECT'
+
+  async function approve() {
+    setBusy(true)
+    try {
+      const res = await fetch(`/api/concepts/${ctx.conceptId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fastTo: 'APPROVED' }),
+      })
+      if (res.ok) ctx.setStatus('APPROVED')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div
+      className={
+        'w-52 rounded-xl border-2 bg-sand-surface p-3 shadow-lift transition ' +
+        (selected ? 'border-brand ring-2 ring-brand/30' : 'border-brand/50')
+      }
+    >
+      <Handle type="target" position={Position.Left} className="!h-2.5 !w-2.5 !border-brand !bg-brand-soft" />
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-semibold text-brand">📌 已定版 v{d.version ?? '?'}</span>
+        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] text-brand">{STATUS_LABELS[ctx.status] ?? ctx.status}</span>
+      </div>
+      <div className="mt-2.5 flex flex-col gap-1.5">
+        {canApprove ? (
+          <button
+            type="button"
+            onClick={approve}
+            disabled={busy}
+            className="nodrag rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-ink disabled:opacity-60"
+          >
+            {busy ? '推进中…' : '✓ 一键批准'}
+          </button>
+        ) : null}
+        {approved ? (
+          <a
+            href={`/projects?conceptId=${ctx.conceptId}`}
+            className="nodrag rounded-lg bg-brand px-3 py-1.5 text-center text-xs font-semibold text-white transition hover:bg-brand-ink"
+          >
+            转为开发项目 →
+          </a>
+        ) : null}
+        {ctx.status === 'REJECTED' ? <span className="text-[11px] text-ink-faint">已否决</span> : null}
+      </div>
+      <Handle type="source" position={Position.Right} className="!h-2.5 !w-2.5 !border-brand !bg-brand-soft" />
+    </div>
+  )
+}
+
+const nodeTypes = { note: NoteNode, ref: RefNode, conceptImage: ConceptImageNode, version: VersionNode }
 
 // ---- 序列化 ---------------------------------------------------------------
 
@@ -177,10 +252,12 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 function Board({
   conceptId,
   conceptTitle,
+  conceptStatus,
   initialGraph,
 }: {
   conceptId: string
   conceptTitle: string
+  conceptStatus: string
   initialGraph: CanvasGraph
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>(
@@ -194,6 +271,8 @@ function Board({
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
   const [aiMsg, setAiMsg] = useState('')
+  const [status, setStatus] = useState(conceptStatus)
+  const [commitBusy, setCommitBusy] = useState(false)
   const skipFirst = useRef(true)
   const addCount = useRef(0)
   const { screenToFlowPosition } = useReactFlow()
@@ -268,6 +347,49 @@ function Board({
     }
   }, [nodes, aiPrompt, conceptId, screenToFlowPosition, setNodes, setEdges])
 
+  // 定版：把选中节点(默认全部)快照成一个 ConceptVersion，摘要取选中便签/参考图/提示词，
+  // 并在画布上落一个版本节点(选中源连边)，节点内联走概念状态机。
+  const commitVersion = useCallback(async () => {
+    const chosen = nodes.filter((n) => n.selected)
+    const source = chosen.length > 0 ? chosen : nodes
+    const parts = source
+      .map((n) => {
+        const dd = n.data as { text?: unknown; title?: unknown; prompt?: unknown }
+        return (
+          (typeof dd.text === 'string' && dd.text) ||
+          (typeof dd.title === 'string' && dd.title) ||
+          (typeof dd.prompt === 'string' && dd.prompt) ||
+          ''
+        )
+      })
+      .filter(Boolean)
+    const summary = parts.length > 0 ? parts.join('；').slice(0, 200) : `画布定版 · ${nodes.length} 个元素`
+    setCommitBusy(true)
+    try {
+      const res = await fetch(`/api/concepts/${conceptId}/versions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ summary }),
+      })
+      const json = (await res.json()) as { data?: { versionId?: string; version?: number } }
+      if (!res.ok || !json.data?.versionId) throw new Error('定版失败')
+
+      const nid = `ver_${crypto.randomUUID().slice(0, 8)}`
+      const position = screenToFlowPosition({ x: 720, y: 440 })
+      setNodes((nds) => [...nds, { id: nid, type: 'version', position, data: { version: json.data!.version } }])
+      if (chosen.length > 0) {
+        setEdges((eds) => [
+          ...eds,
+          ...chosen.map((s) => ({ id: `ev_${nid}_${s.id}`, source: s.id, target: nid, label: '定版' })),
+        ])
+      }
+    } catch {
+      setAiMsg('定版失败')
+    } finally {
+      setCommitBusy(false)
+    }
+  }, [nodes, conceptId, screenToFlowPosition, setNodes, setEdges])
+
   const addNote = useCallback(() => {
     const id = `note_${crypto.randomUUID().slice(0, 8)}`
     setNodes((nds) => [
@@ -302,6 +424,7 @@ function Board({
     saveState === 'saving' ? '保存中…' : saveState === 'saved' ? '已保存' : saveState === 'error' ? '保存失败' : ''
 
   return (
+    <CanvasCtx.Provider value={{ conceptId, status, setStatus }}>
     <div className="flex h-screen flex-col bg-sand">
       {/* slim 顶栏 */}
       <header className="flex items-center gap-3 border-b border-line bg-sand-surface px-4 py-2.5">
@@ -326,6 +449,15 @@ function Board({
           className="rounded-full border border-brand/40 px-3 py-1 text-xs font-semibold text-brand transition hover:bg-brand-soft"
         >
           ＋ 便签
+        </button>
+        <button
+          type="button"
+          onClick={() => void commitVersion()}
+          disabled={commitBusy}
+          className="rounded-full border border-brand bg-brand px-3 py-1 text-xs font-semibold text-white transition hover:bg-brand-ink disabled:opacity-60"
+          title="把选中的一组元素(默认全部)定为一个概念版本，并在画布上推进"
+        >
+          {commitBusy ? '定版中…' : '📌 定为版本'}
         </button>
         <span className="ml-auto text-[11px] text-ink-faint">{saveLabel}</span>
       </header>
@@ -373,10 +505,16 @@ function Board({
         </div>
       </div>
     </div>
+    </CanvasCtx.Provider>
   )
 }
 
-export function CanvasBoard(props: { conceptId: string; conceptTitle: string; initialGraph: CanvasGraph }) {
+export function CanvasBoard(props: {
+  conceptId: string
+  conceptTitle: string
+  conceptStatus: string
+  initialGraph: CanvasGraph
+}) {
   return (
     <ReactFlowProvider>
       <Board {...props} />

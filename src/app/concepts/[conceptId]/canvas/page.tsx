@@ -14,7 +14,7 @@ export default async function ConceptCanvasPage({ params }: { params: Promise<{ 
   const { conceptId } = await params
   const concept = await prisma.productConcept.findFirst({
     where: { id: conceptId, tenantId: context.tenantId },
-    select: { id: true, title: true, canvas: { select: { graph: true } } },
+    select: { id: true, title: true, status: true, canvas: { select: { graph: true } } },
   })
   if (!concept) notFound()
 
@@ -22,6 +22,7 @@ export default async function ConceptCanvasPage({ params }: { params: Promise<{ 
     <CanvasBoard
       conceptId={concept.id}
       conceptTitle={concept.title}
+      conceptStatus={concept.status}
       initialGraph={parseCanvasGraph(concept.canvas?.graph)}
     />
   )
