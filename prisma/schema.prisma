@@ -372,7 +372,23 @@ model ProductConcept {
   opportunity   Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
   versions      ConceptVersion[]
   projects      DevelopmentProject[]
+  canvas        ConceptCanvas?
   @@index([tenantId, opportunityId])
+}
+
+// 概念设计画布：概念之上的空间工作层（React Flow 图）。节点引用已有实体
+// （库参考图 / AI 概念图 / 3D / 版本）或承载自由内容（便签），边表达演化/分支。
+// 画布是探索用的「工作面」，不替换 ConceptVersion 结构化产物；「定版」把选中节点
+// 快照回 ConceptVersion，仍走既有状态机推进。整图以 JSON 存 graph，一概念一画布。
+model ConceptCanvas {
+  id        String   @id @default(cuid())
+  tenantId  String
+  conceptId String   @unique
+  graph     Json     @default("{\"nodes\":[],\"edges\":[]}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  concept   ProductConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  @@index([tenantId])
 }
 
 model ConceptVersion {

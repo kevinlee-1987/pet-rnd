@@ -64,7 +64,15 @@ export default async function ConceptDetailPage({ params }: { params: Promise<{ 
             {statusLabels[concept.status] ?? concept.status}
           </span>
         </div>
-        <h1 className="mt-2 text-[clamp(22px,3vw,30px)] font-semibold tracking-tight">{concept.title}</h1>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <h1 className="text-[clamp(22px,3vw,30px)] font-semibold tracking-tight">{concept.title}</h1>
+          <Link
+            href={`/concepts/${concept.id}/canvas`}
+            className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white shadow-card transition hover:bg-brand-ink"
+          >
+            🎨 打开概念画布
+          </Link>
+        </div>
         <p className="mt-1.5 font-mono text-[12px] text-ink-faint">
           来源机会 <Link href={`/opportunities/${concept.opportunityId}`} className="text-brand">{concept.opportunityId}</Link>
         </p>
